@@ -83,3 +83,26 @@ export function refId(v: unknown): string | undefined {
   if (typeof v === "object" && "id" in v) return String((v as { id: unknown }).id);
   return undefined;
 }
+
+/**
+ * Creates or updates a one-time product in Creem keyed by our own external_id
+ * ("catalog as code"): rerunning it never creates a duplicate.
+ */
+export async function upsertProduct(input: {
+  externalId: string;
+  name: string;
+  description: string;
+  priceCents: number;
+  currency: string;
+}) {
+  const data = await creemFetch<{ id: string; write_result?: { result?: string } }>("/v1/products", {
+    external_id: input.externalId,
+    name: input.name,
+    description: input.description,
+    price: input.priceCents,
+    currency: input.currency,
+    billing_type: "onetime",
+    tax_category: "digital-goods-service",
+  });
+  return { id: data.id, result: data.write_result?.result ?? "created" };
+}

@@ -2,16 +2,27 @@ import { asc } from "drizzle-orm";
 import { getDb } from "@/lib/cf";
 import { plans } from "@/db/schema";
 import { PageHeader } from "@/components/admin-table";
-import { savePlan } from "../actions";
+import { savePlan, syncPlanToCreem } from "../actions";
 
-export default async function PlansPage() {
+export default async function PlansPage({ searchParams }: PageProps<"/admin/plans">) {
+  const { creem } = await searchParams;
   const all = await getDb().select().from(plans).orderBy(asc(plans.sortOrder));
   return (
     <>
       <PageHeader
         title="Plans & pricing"
-        description="Create each product in Creem (one-time payment), then paste its product ID here. A plan without a product ID cannot be bought."
-      />
+        description="Save your changes, then sync to create or update the matching one-time products in Creem. A plan without a Creem product ID cannot be bought."
+      >
+        <form action={syncPlanToCreem}>
+          <button className="btn-primary">Sync all plans to Creem</button>
+        </form>
+      </PageHeader>
+      {creem === "ok" && <p className="mb-6 rounded-xl bg-green-50 p-3 text-sm text-green-700">Plans synced to Creem.</p>}
+      {creem === "error" && (
+        <p className="mb-6 rounded-xl bg-red-50 p-3 text-sm text-red-700">
+          Some plans could not be synced. Check that CREEM_API_KEY is set for this environment.
+        </p>
+      )}
       <div className="grid gap-6 xl:grid-cols-3">
         {all.map((p) => (
           <form key={p.id} action={savePlan} className="card space-y-4">
@@ -34,8 +45,9 @@ export default async function PlansPage() {
               <label className="flex items-center gap-2"><input type="checkbox" name="active" defaultChecked={p.active} className="size-4 accent-brand-700" /> Active</label>
               <label className="flex items-center gap-2"><input type="checkbox" name="highlighted" defaultChecked={p.highlighted} className="size-4 accent-brand-700" /> Most popular</label>
             </div>
-            <p className="text-xs text-slate-500">Changing the price here only changes the website. Update the price in Creem too.</p>
+            <p className="text-xs text-slate-500">After changing the name, price or features, save, then sync so Creem charges the same price.</p>
             <button className="btn-primary w-full">Save {p.name}</button>
+            <button formAction={syncPlanToCreem} className="btn-ghost w-full">Sync {p.name} to Creem</button>
           </form>
         ))}
       </div>

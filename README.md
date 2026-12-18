@@ -66,8 +66,10 @@ npx wrangler secret put ADMIN_EMAILS --env staging           # comma-separated
 
 ## Creem setup
 
-1. In Creem (test mode for staging), create three **one-time** products: Starter, Pro, Agency.
-2. Admin panel → **Plans & pricing** → paste each `prod_…` ID. Plans without an ID can't be bought.
+1. Set `CREEM_API_KEY` for the environment (a `creem_test_` key for staging, a live `creem_` key for production).
+2. Admin panel → **Plans & pricing** → **Sync all plans to Creem**. This creates (or updates) one-time
+   products keyed by `external_id` (`justgrabon-starter`, `-pro`, `-agency`) and stores their IDs, so reruns never
+   duplicate. Re-sync after changing a plan's name, price or features. Plans without a Creem ID can't be bought.
 3. Creem → Developers → Webhooks → add `https://staging.justgrabon.com/api/webhooks/creem`
    (production: `https://justgrabon.com/api/webhooks/creem`) and copy the signing secret into `CREEM_WEBHOOK_SECRET`.
 

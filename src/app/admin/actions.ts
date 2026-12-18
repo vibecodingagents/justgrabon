@@ -9,6 +9,7 @@ import { auditLog, faqs, licenseActivations, licenses, plans, posts, releases } 
 import { requireAdmin, upsertUser } from "@/lib/auth";
 import { generateLicenseKey } from "@/lib/crypto";
 import { saveSettings, defaultSettings, type SiteSettings } from "@/lib/settings";
+import { upsertProduct } from "@/lib/creem";
 
 async function audit(action: string, target?: string, detail?: string) {
   const admin = await requireAdmin();
@@ -91,6 +92,34 @@ export async function savePlan(form: FormData) {
   await audit("plan.update", id);
   revalidatePath("/admin/plans");
   revalidatePath("/pricing");
+}
+
+/** Creates or updates the plan's product in Creem (test or live, per the environment's key). */
+export async function syncPlanToCreem(form: FormData) {
+  await requireAdmin();
+  const db = getDb();
+  const ids = str(form, "id") ? [str(form, "id")] : (await db.select({ id: plans.id }).from(plans)).map((p) => p.id);
+  let status = "ok";
+  for (const id of ids) {
+    const plan = await db.query.plans.findFirst({ where: eq(plans.id, id) });
+    if (!plan) continue;
+    try {
+      const product = await upsertProduct({
+        externalId: `justgrabon-${plan.id}`,
+        name: `${plan.name} license`,
+        description: [plan.tagline, ...plan.features].filter(Boolean).join(" · "),
+        priceCents: plan.priceCents,
+        currency: plan.currency,
+      });
+      await db.update(plans).set({ creemProductId: product.id }).where(eq(plans.id, plan.id));
+      await audit("plan.sync_creem", plan.id, product.result);
+    } catch (err) {
+      console.error("[creem sync]", err);
+      status = "error";
+    }
+  }
+  revalidatePath("/admin/plans");
+  redirect(`/admin/plans?creem=${status}`);
 }
 
 /* ── Releases ─────────────────────────────────────────── */
