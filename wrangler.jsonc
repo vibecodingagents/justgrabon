@@ -40,12 +40,12 @@
         {
           "binding": "DB",
           "database_name": "justgrabon-db-staging",
-          "database_id": "00000000-0000-0000-0000-000000000000",
+          "database_id": "3fb9f313-e58a-4395-a1df-a3217dae6e73",
           "migrations_dir": "drizzle"
         }
       ],
       "r2_buckets": [{ "binding": "FILES", "bucket_name": "justgrabon-files-staging" }],
-      "kv_namespaces": [{ "binding": "KV", "id": "00000000000000000000000000000000" }],
+      "kv_namespaces": [{ "binding": "KV", "id": "ccbe852987dc4e3f8c1bb2a176afd57c" }],
       "vars": {
         "APP_URL": "https://staging.justgrabon.com",
         "CREEM_API_URL": "https://test-api.creem.io",
