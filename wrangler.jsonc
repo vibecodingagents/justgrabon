@@ -1,0 +1,56 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // ── Production (justgrabon.com) ─────────────────────────────
+  "name": "justgrabon",
+  "main": ".open-next/worker.js",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
+  "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "justgrabon" }],
+  "observability": { "enabled": true },
+  "routes": [
+    { "pattern": "justgrabon.com", "custom_domain": true },
+    { "pattern": "www.justgrabon.com", "custom_domain": true }
+  ],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "justgrabon-db",
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "drizzle"
+    }
+  ],
+  "r2_buckets": [{ "binding": "FILES", "bucket_name": "justgrabon-files" }],
+  "kv_namespaces": [{ "binding": "KV", "id": "00000000000000000000000000000000" }],
+  "vars": {
+    "APP_URL": "https://justgrabon.com",
+    "CREEM_API_URL": "https://api.creem.io",
+    "EMAIL_FROM": "JustGrabOn <hello@justgrabon.com>"
+  },
+  // Secrets (set with `wrangler secret put NAME [--env staging]`):
+  // CREEM_API_KEY, CREEM_WEBHOOK_SECRET, RESEND_API_KEY, ADMIN_EMAILS
+
+  "env": {
+    // ── Staging (deployed from the `staging` branch) ──────────
+    "staging": {
+      "name": "justgrabon-staging",
+      "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "justgrabon-staging" }],
+      "routes": [{ "pattern": "staging.justgrabon.com", "custom_domain": true }],
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "justgrabon-db-staging",
+          "database_id": "00000000-0000-0000-0000-000000000000",
+          "migrations_dir": "drizzle"
+        }
+      ],
+      "r2_buckets": [{ "binding": "FILES", "bucket_name": "justgrabon-files-staging" }],
+      "kv_namespaces": [{ "binding": "KV", "id": "00000000000000000000000000000000" }],
+      "vars": {
+        "APP_URL": "https://staging.justgrabon.com",
+        "CREEM_API_URL": "https://test-api.creem.io",
+        "EMAIL_FROM": "JustGrabOn Staging <hello@justgrabon.com>"
+      }
+    }
+  }
+}
