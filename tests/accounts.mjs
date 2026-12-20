@@ -31,6 +31,34 @@ try {
           () => document.documentElement.scrollWidth <= innerWidth,
         ),
       );
+      if (route === "signup") {
+        const field = page.getByLabel("Full name");
+        for (const value of [
+          "Aarav Kumar",
+          "maya",
+          "Zoë O’Neill",
+          "Xiao-Li",
+          "ಅನಿತಾ",
+          "आरव",
+          "김민지",
+          "  Lee  ",
+        ]) {
+          await field.fill(value);
+          assert.equal(
+            await field.evaluate((input) => input.checkValidity()),
+            true,
+            "Rejected a valid name at width " + width,
+          );
+        }
+        for (const value of ["   ", "", "\u00a0"]) {
+          await field.fill(value);
+          assert.equal(
+            await field.evaluate((input) => input.checkValidity()),
+            false,
+          );
+        }
+        await field.fill("");
+      }
       if (width !== 320)
         await page.screenshot({
           path:
@@ -44,14 +72,14 @@ try {
   }
   await page.locator(".switch a").click();
   await page.waitForURL("**/signup");
-  await page.fill("input[name=name]", "Sample Customer");
+  await page.fill("input[name=name]", "Aarav Kumar");
   await page.fill("input[name=email]", email);
   await page.locator('button:has-text("Create account")').click();
   await page.waitForSelector('button:has-text("Confirm account")');
   const code = await page.locator("#token").inputValue();
   await page.click('button:has-text("Confirm account")');
   await page.waitForURL("**/account");
-  await page.waitForSelector('h3:text("Sample Customer")');
+  await page.waitForSelector('h3:text("Aarav Kumar")');
   const replay = await page.request.post("/api/auth", {
     form: { action: "verify", token: code },
     headers: { origin: site },
@@ -66,7 +94,7 @@ try {
   await page.click("form button");
   await page.click('button:has-text("Confirm sign-in")');
   await page.waitForURL("**/account");
-  await page.waitForSelector('h3:text("Sample Customer")');
+  await page.waitForSelector('h3:text("Aarav Kumar")');
   console.log(
     "Sign up, single-use verification, sign out, library redirect, sign in and profile retention passed",
   );

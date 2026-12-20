@@ -76,6 +76,9 @@ test("compiled Worker with real local D1 and R2 handles webhooks and revokes acc
         },
         body: new URLSearchParams(data).toString(),
       });
+    const signupMarkup = await (await get("/signup")).text();
+    // A literal backslash must survive Astro's template compilation.
+    assert.ok(signupMarkup.includes('pattern=".*\\S.*"'));
     const email = "demo@example.test";
     assert.equal(
       (await auth({ action: "signup", email, name: " " })).headers.get(
