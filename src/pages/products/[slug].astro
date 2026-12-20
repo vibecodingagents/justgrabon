@@ -1,4 +1,5 @@
 ---
+import AddToCart from "../../components/AddToCart.astro";
 import Layout from "../../components/Layout.astro";
 import { query, demo, money, cfg, type Product } from "../../lib/store";
 import { Heart, ShieldCheck, Download } from "@lucide/astro";
@@ -60,6 +61,7 @@ const schema = {
               <li>{line}</li>
             ))}
         </ul>
+        <AddToCart product={p} />
         <form
           action="/api/checkout"
           method="POST"

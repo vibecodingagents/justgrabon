@@ -1,0 +1,330 @@
+---
+import Layout from "../components/Layout.astro";
+import {
+  ShoppingCart,
+  Trash,
+  Download,
+  ShieldCheck,
+  LockKeyhole,
+} from "@lucide/astro";
+import { getCart, getItems, subtotal, setCart, limit } from "../lib/cart";
+import { demo, money } from "../lib/store";
+const slugs = getCart(Astro.cookies);
+const items = await getItems(slugs);
+const total = subtotal(items);
+const preview = demo(Astro.url);
+const notices: Record<string, string> = {
+  limit:
+    "Your cart holds up to " +
+    limit +
+    " different products. Remove an item to add another.",
+  changed:
+    "Your cart or a price has changed. Review the updated subtotal before checking out.",
+  checkout:
+    "Checkout couldn’t start. Your items are still here. Please try again later.",
+  unavailable: "This product is no longer available.",
+};
+const removed = slugs.length !== items.length;
+if (removed)
+  setCart(
+    Astro.cookies,
+    Astro.url,
+    items.map((p) => p.slug),
+  );
+const notice = Astro.url.searchParams.get("notice") || "";
+---
+
+<Layout title="Shopping cart">
+  <section class="wrap basket">
+    <div class="cart-top">
+      <h1>Shopping cart</h1>
+      {items.length > 0 && (
+        <span>
+          {items.length} {items.length === 1 ? "item" : "items"}
+        </span>
+      )}
+    </div>
+    {removed && (
+      <div class="notice" role="status">
+        Unavailable products were removed from your cart.
+      </div>
+    )}
+    {Object.hasOwn(notices, notice) && (
+      <div class="notice" role="alert">
+        {notices[notice]}
+      </div>
+    )}
+    {items.length ? (
+      <div class="cart-grid">
+        <div>
+          {items.map((p) => (
+            <article class="cart-item">
+              <a class="cart-img" href={"/products/" + p.slug}>
+                <img src={p.cover} alt={p.alt} />
+              </a>
+              <div class="cart-info">
+                <a href={"/products/" + p.slug}>
+                  <h3>{p.title}</h3>
+                </a>
+                <small>
+                  {p.category} · {p.format}
+                </small>
+                <form method="post" action="/api/cart">
+                  <input type="hidden" name="slug" value={p.slug} />
+                  <button
+                    name="action"
+                    value="remove"
+                    aria-label={"Remove " + p.title}
+                  >
+                    <Trash size={15} />
+                    Remove
+                  </button>
+                </form>
+              </div>
+              <strong>{money(p.price)}</strong>
+            </article>
+          ))}
+          <div class="row cart-controls">
+            <a class="back" href="/#shop">
+              Continue shopping
+            </a>
+            <form method="post" action="/api/cart">
+              <button name="action" value="clear">
+                Clear cart
+              </button>
+            </form>
+          </div>
+        </div>
+        <aside class="order-card">
+          <h2>Order summary</h2>
+          <div class="row">
+            <span>Subtotal</span>
+            <strong>{money(total)}</strong>
+          </div>
+          <div class="row">
+            <span>Digital delivery</span>
+            <strong>Free</strong>
+          </div>
+          <div class="row order-total">
+            <strong>Total</strong>
+            <strong>{money(total)} USD</strong>
+          </div>
+          <p>
+            {preview
+              ? "Sample checkout only. No payment will be taken."
+              : "Creem calculates applicable taxes at checkout."}
+          </p>
+          <form action="/api/checkout" method="post" data-cart-checkout>
+            <input type="hidden" name="source" value="cart" />
+            <input
+              type="hidden"
+              name="snapshot"
+              value={items.map((p) => p.slug + ":" + p.price).join(",")}
+            />
+            <button class="btn purple wide" type="submit">
+              <LockKeyhole size={17} />
+              {preview ? "Try sample checkout" : "Checkout"}
+            </button>
+          </form>
+          <div class="cart-note">
+            <Download size={17} />
+            Download each file after checkout
+          </div>
+          {!preview && (
+            <div class="cart-note">
+              <ShieldCheck size={17} />
+              Secure payment with Creem
+            </div>
+          )}
+        </aside>
+      </div>
+    ) : (
+      <div class="cart-empty center">
+        <div class="cart-icon">
+          <ShoppingCart size={36} />
+        </div>
+        <h2>Your cart is empty</h2>
+        <p>Browse the store and add a digital download to get started.</p>
+        <a class="btn purple" href="/#shop">
+          Explore products
+        </a>
+      </div>
+    )}
+  </section>
+  <script is:inline>
+    const purchaseForm = document.querySelector("[data-cart-checkout]");
+    purchaseForm?.addEventListener("submit", () => {
+      purchaseForm.querySelector("button").disabled = true;
+    });
+  </script>
+</Layout>
+<style>
+  .basket {
+    max-width: 1100px;
+    padding: 46px 0 85px;
+  }
+  .cart-top {
+    display: flex;
+    gap: 15px;
+    align-items: center;
+    margin-bottom: 36px;
+  }
+  h1 {
+    font-size: clamp(34px, 4vw, 49px);
+    line-height: 1.1;
+    letter-spacing: -0.06em;
+  }
+  .cart-top span,
+  .cart-icon {
+    background: #f1edff;
+    color: var(--purple);
+    font-weight: 650;
+    padding: 6px 13px;
+    border-radius: 30px;
+    font-size: 14px;
+  }
+  .cart-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.6fr) minmax(320px, 1fr);
+    gap: 6%;
+    align-items: start;
+  }
+  .cart-item {
+    display: grid;
+    align-items: center;
+    grid-template-columns: 138px 1fr auto;
+    gap: 22px;
+    padding: 22px 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .cart-item:first-child {
+    border-top: 1px solid var(--line);
+  }
+  .cart-item strong {
+    align-self: start;
+    font-size: 20px;
+    letter-spacing: -0.03em;
+  }
+  .cart-img img {
+    width: 100%;
+    aspect-ratio: 4/3;
+    object-fit: cover;
+    border-radius: 13px;
+  }
+  .cart-info {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .cart-info small {
+    display: block;
+    margin-top: 4px;
+  }
+  .cart-info button,
+  .cart-controls button {
+    color: var(--muted);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 14px;
+    font-weight: 550;
+  }
+  .cart-info button {
+    margin-top: 13px;
+  }
+  .cart-info button:hover,
+  .cart-controls button:hover {
+    color: #9f1946;
+  }
+  .cart-controls {
+    margin-top: 24px;
+    font-size: 15px;
+  }
+  .order-card {
+    padding: 30px;
+    background: #f5f2ff;
+    border-radius: 22px;
+  }
+  .order-card h2 {
+    font-size: 26px;
+    margin-bottom: 23px;
+  }
+  .order-card .row {
+    margin: 12px 0;
+  }
+  .order-total {
+    padding-top: 19px;
+    border-top: 1px solid #dcd6ee;
+    font-size: 20px;
+    letter-spacing: -0.03em;
+  }
+  .order-card p,
+  .cart-note {
+    font-size: 14px;
+    color: #605d70;
+  }
+  .order-card p {
+    margin: -4px 0 20px;
+  }
+  .cart-note {
+    margin-top: 14px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    justify-content: center;
+  }
+  .cart-empty {
+    padding: 54px 0 80px;
+  }
+  .cart-icon {
+    margin: 0 auto 24px;
+    width: 84px;
+    height: 84px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+  }
+  @media (max-width: 850px) {
+    .cart-grid {
+      grid-template-columns: 1fr;
+      gap: 30px;
+    }
+    .basket {
+      max-width: 630px;
+      padding: 24px 0 50px;
+    }
+    .cart-top {
+      margin-bottom: 23px;
+    }
+  }
+  @media (max-width: 520px) {
+    .cart-item {
+      grid-template-columns: 78px 1fr auto;
+      gap: 12px;
+      padding: 17px 0;
+      align-items: start;
+    }
+    .cart-info h3,
+    .cart-item strong {
+      font-size: 17px;
+      line-height: 1.25;
+    }
+    .cart-info small {
+      font-size: 13px;
+    }
+    .cart-info button {
+      margin-top: 9px;
+    }
+    .order-card {
+      padding: 22px;
+    }
+    .cart-note {
+      font-size: 13px;
+    }
+    .cart-top {
+      gap: 10px;
+    }
+    .cart-top span {
+      padding: 5px 10px;
+    }
+  }
+</style>

@@ -1,0 +1,25 @@
+---
+import { ShoppingCart, Check } from "@lucide/astro";
+import { getCart } from "../lib/cart";
+const { product } = Astro.props;
+const added = getCart(Astro.cookies).includes(product.slug);
+---
+
+<form
+  method="post"
+  action="/api/cart"
+  class="cart-add"
+  data-add={product.slug}
+  data-name={product.title}
+>
+  <input type="hidden" name="slug" value={product.slug} />
+  <input type="hidden" name="action" value="add" />
+  <button type="submit" class="pill wide" hidden={added}>
+    <ShoppingCart size={17} />
+    Add to cart
+  </button>
+  <a class="pill wide" href="/cart" hidden={!added}>
+    <Check size={18} />
+    View cart
+  </a>
+</form>

@@ -1,4 +1,5 @@
 ---
+import AddToCart from "../components/AddToCart.astro";
 import Layout from "../components/Layout.astro";
 import {
   ArrowDown,
@@ -188,6 +189,7 @@ const faqs = [
             <button data-save={p.slug} aria-label={"Save " + p.title}>
               <Heart size={18} />
             </button>
+            <AddToCart product={p} />
           </article>
         ))}
       </div>

@@ -7,10 +7,13 @@ export const GET: APIRoute = async ({ url, cookies }) => {
     return new Response("Invalid link", { status: 400 });
   const { email } = await user(cookies, url);
   const receipt = await hash(cookies.get("receipt_" + id)?.value || "");
+  const item = url.searchParams.get("item");
   const sale = await query(
-    "SELECT * FROM sales WHERE intent=? AND mode=? AND reason IS NULL AND (email=? OR intent IN (SELECT id FROM intents WHERE receipt=? AND created>unixepoch()-3600))",
+    "SELECT * FROM purchased_items WHERE intent=? AND mode=? AND (slug=? OR (? IS NULL AND position=0)) AND reason IS NULL AND (email=? OR intent IN (SELECT id FROM intents WHERE receipt=? AND created>unixepoch()-3600))",
     id,
     mode(url),
+    item,
+    item,
     email,
     receipt,
   ).first<Sale>();

@@ -16,6 +16,7 @@
   "vars": {
     "SITE_URL": "https://justgrabon.com",
     "PAYMENT_MODE": "test",
+    "CREEM_CART_PRODUCT_ID": "",
     "GA_ID": "",
     "SUPPORT_EMAIL": "support@justgrabon.com",
     "MAIL_FROM": "JustGrabOn <orders@justgrabon.com>",

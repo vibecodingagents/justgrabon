@@ -41,7 +41,7 @@ export async function fulfill(event: any, mode: string) {
     ),
   ]);
   const sale = await query(
-    "SELECT * FROM sales WHERE id=? AND intent=?",
+    "SELECT * FROM order_summary WHERE id=? AND intent=?",
     payment.id,
     intent.id,
   ).first<Sale>();
@@ -50,8 +50,8 @@ export async function fulfill(event: any, mode: string) {
     // Retrying delivery cannot issue a second purchase. The link requires email verification.
     await send(
       sale.email,
-      "Your JustGrabOn download is ready",
-      `Thanks for buying ${sale.title}.\n\nOpen your library to download the file. Sign in with this email address.\n${cfg.SITE_URL}/account\n\nOrder ${sale.id}\nNeed help? ${cfg.SUPPORT_EMAIL}`,
+      "Your JustGrabOn order is ready",
+      `Thanks for buying ${sale.title}.\n\nOpen your library to download your purchase. Sign in with this email address.\n${cfg.SITE_URL}/account\n\nOrder ${sale.id}\nNeed help? ${cfg.SUPPORT_EMAIL}`,
       "receipt-" + sale.id,
     );
     await query("UPDATE orders SET sent=1 WHERE id=?", sale.id).run();

@@ -1,0 +1,187 @@
+.cart-link {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 36px;
+  min-height: 40px;
+  position: relative;
+  gap: 7px;
+  font-weight: 650;
+  font-size: 15px;
+}
+#cart-count {
+  display: grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 20px;
+  background: var(--purple);
+  color: white;
+  font-size: 12px;
+  line-height: 1;
+}
+.cart-add {
+  margin-top: 14px;
+}
+.card {
+  display: flex;
+  flex-direction: column;
+}
+.card [data-product] {
+  flex: 1;
+}
+.cart-add .pill {
+  border-color: #dcd4f8;
+  color: #5835c8;
+  min-height: 43px;
+  background: #fff;
+}
+.cart-add .pill:hover,
+.cart-add a.pill {
+  background: #f2eeff;
+  border-color: #d8cff6;
+}
+.detail .cart-add .pill {
+  min-height: 52px;
+  font-size: 16px;
+}
+.detail .cart-add {
+  margin-bottom: 12px;
+}
+button:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+#cart-toast {
+  position: fixed;
+  bottom: 25px;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: 94vw;
+  width: max-content;
+  box-shadow: 0 8px 28px #17132d29;
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  padding: 15px 18px;
+  background: var(--ink);
+  color: white;
+  border-radius: 16px;
+  z-index: 6;
+  font-size: 15px;
+}
+#cart-toast span {
+  max-width: 340px;
+  overflow-wrap: anywhere;
+}
+#cart-toast > a {
+  font-weight: 700;
+  white-space: nowrap;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  color: #dfd4ff;
+}
+#cart-toast button {
+  display: grid;
+  place-items: center;
+  color: white;
+}
+#cart-toast > svg {
+  color: #baefa9;
+}
+.mobile-saved {
+  display: none;
+}
+@media (max-width: 1060px) {
+  header .actions {
+    gap: 13px;
+  }
+  header nav {
+    gap: 17px;
+  }
+  .cart-label {
+    display: none;
+  }
+  #cart-count {
+    position: absolute;
+    top: -1px;
+    right: -4px;
+    min-width: 17px;
+    height: 17px;
+  }
+}
+@media (min-width: 801px) and (max-width: 940px) {
+  header .brand {
+    font-size: 21px;
+  }
+  header nav {
+    font-size: 14px;
+    gap: 12px;
+  }
+  header .actions {
+    gap: 9px;
+  }
+  header .actions .btn {
+    padding: 11px 14px;
+  }
+}
+@media (max-width: 620px) {
+  header .actions {
+    gap: 9px;
+  }
+  .cart-add .pill {
+    font-size: 13px;
+    padding: 9px 6px;
+    gap: 6px;
+  }
+  .card .cart-add {
+    margin-top: 10px;
+  }
+  #cart-toast {
+    font-size: 14px;
+    gap: 10px;
+    padding: 13px 14px;
+    bottom: 18px;
+  }
+  #cart-toast > svg {
+    display: none;
+  }
+}
+@media (max-width: 420px) {
+  header .actions {
+    gap: 5px;
+  }
+  header .actions .saved {
+    display: none;
+  }
+  .mobile-saved {
+    display: block;
+  }
+  header .brand {
+    font-size: 18px;
+  }
+  .cart-link {
+    margin-right: 5px;
+  }
+}
+@media (max-width: 360px) {
+  header .actions {
+    gap: 3px;
+  }
+  header .brand {
+    font-size: 16px;
+    gap: 4px;
+  }
+  header .brand img {
+    width: 23px;
+    height: 23px;
+  }
+  .cart-link {
+    min-width: 29px;
+  }
+  .actions .btn {
+    font-size: 12px;
+    padding: 9px;
+  }
+}

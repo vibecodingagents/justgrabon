@@ -2,7 +2,11 @@
 import "@fontsource-variable/dm-sans";
 import "@fontsource/instrument-serif/latin-italic.css";
 import "../style.css";
-import { Heart, UserRound, Menu, X } from "@lucide/astro";
+import "../cart.css";
+import CartNotice from "./CartNotice.astro";
+import { getCart } from "../lib/cart";
+const cartCount = getCart(Astro.cookies).length;
+import { ShoppingCart, Heart, UserRound, Menu, X } from "@lucide/astro";
 import { cfg, user } from "../lib/store";
 const {
   title,
@@ -56,11 +60,25 @@ const canonical = cfg.SITE_URL + Astro.url.pathname;
             Sign in
           </a>
         )}
+        <a class="mobile-saved" href="/?saved=1#shop">
+          Saved products
+        </a>
       </nav>
       <div class="actions">
         <a class="saved" href="/?saved=1#shop" aria-label="Saved products">
           <Heart size={21} />
           <i hidden id="count"></i>
+        </a>
+        <a
+          class="cart-link"
+          href="/cart"
+          aria-label={"Shopping cart, " + cartCount + " items"}
+        >
+          <ShoppingCart size={22} />
+          <span class="cart-label">Cart</span>
+          <span id="cart-count" hidden={!cartCount}>
+            {cartCount}
+          </span>
         </a>
         {email ? (
           <a href="/account" class="btn small">
@@ -91,6 +109,7 @@ const canonical = cfg.SITE_URL + Astro.url.pathname;
     <main>
       <slot />
     </main>
+    <CartNotice />
     <footer class="wrap">
       <a class="brand" href="/">
         <img src="/icon.svg" alt="" width="28" />

@@ -8,7 +8,7 @@ const displayName = await query(
   email,
 ).first<string>("display_name");
 const orders = await all<Sale>(
-  "SELECT * FROM sales WHERE email=? AND mode=? ORDER BY created DESC",
+  "SELECT * FROM purchased_items WHERE email=? AND mode=? ORDER BY created DESC, intent, position",
   email,
   mode(Astro.url),
 );
@@ -47,7 +47,10 @@ const orders = await all<Sale>(
           {p.reason ? (
             <small>Access withdrawn</small>
           ) : (
-            <a class="btn purple small" href={"/api/download?ref=" + p.intent}>
+            <a
+              class="btn purple small"
+              href={"/api/download?ref=" + p.intent + "&item=" + p.slug}
+            >
               Download
             </a>
           )}

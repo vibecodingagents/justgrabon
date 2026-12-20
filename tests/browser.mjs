@@ -22,7 +22,8 @@ try {
   await page.locator("[data-cat=Templates]").click();
   assert.equal(await page.locator("article:visible").count(), 2);
   await page.locator("[data-save=creator-hub]").click();
-  await page.locator(".saved").click();
+  await page.locator(".menu").click();
+  await page.locator(".mobile-saved").click();
   await page.waitForSelector('#heading:text("Saved products")');
   assert.equal(await page.locator("article:visible").count(), 1);
   await page.locator("[data-product=creator-hub]").click();

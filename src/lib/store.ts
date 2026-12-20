@@ -6,6 +6,7 @@ export const cfg = env as unknown as {
   FILES: R2Bucket;
   SITE_URL: string;
   PAYMENT_MODE: string;
+  CREEM_CART_PRODUCT_ID: string;
   GA_ID: string;
   ADMIN_EMAIL: string;
   SUPPORT_EMAIL: string;

@@ -1,77 +1,120 @@
 import type { APIRoute } from "astro";
 import {
   cfg,
+  db,
   query,
   mode,
   allowed,
   user,
   cookieSettings,
-  type Product,
 } from "../../lib/store";
+import { getCart, getItems, subtotal, isSlug } from "../../lib/cart";
 import { token, hash, checkoutURL } from "../../lib/payments";
 import { fulfill } from "../../lib/fulfill";
 export const POST: APIRoute = async ({ url, cookies, request, redirect }) => {
-  const fail = () => redirect("/thanks?unavailable=1", 303);
+  const form = await request.formData();
+  const cart = form.get("source") === "cart";
+  const fail = () =>
+    redirect(cart ? "/cart?notice=checkout" : "/thanks?unavailable=1", 303);
   if (
     !(await allowed("checkout:" + request.headers.get("cf-connecting-ip"), 40))
   )
     return fail();
-  const slug = String((await request.formData()).get("slug"));
-  const p = await query(
-    "SELECT * FROM products WHERE slug=? AND published=1",
-    slug,
-  ).first<Product>();
-  if (!p?.creem || !p.file) return fail();
+  const slugs = cart ? getCart(cookies) : [String(form.get("slug") || "")];
+  if (!slugs.length || !slugs.every(isSlug)) return fail();
+  const items = await getItems(slugs);
+  if (
+    cart &&
+    (items.length !== slugs.length ||
+      form.get("snapshot") !==
+        items.map((p) => p.slug + ":" + p.price).join(","))
+  )
+    return redirect("/cart?notice=changed", 303);
+  if (!items.length || items.some((p) => !p.creem || !p.file)) return fail();
   const m = mode(url),
     id = crypto.randomUUID(),
     receipt = token(),
     { email } = await user(cookies, url);
-  if (
-    m !== "demo" &&
-    (!["test", "live"].includes(m) ||
+  const price = subtotal(items);
+  const base =
+    m === "live" ? "https://api.creem.io" : "https://test-api.creem.io";
+  if (m !== "demo") {
+    if (
+      !["test", "live"].includes(m) ||
       !cfg.CREEM_API_KEY ||
       !cfg.CREEM_WEBHOOK_SECRET ||
       !cfg.RESEND_API_KEY ||
-      !p.creem.startsWith("prod_") ||
-      !(await cfg.FILES.head(p.file)))
+      items.some((p) => !p.creem.startsWith("prod_"))
+    )
+      return fail();
+    if (
+      (await Promise.all(items.map((p) => cfg.FILES.head(p.file)))).some(
+        (f) => !f,
+      )
+    )
+      return fail();
+  }
+  const multiple = items.length > 1;
+  const creem = multiple
+    ? m === "demo"
+      ? "demo_cart"
+      : cfg.CREEM_CART_PRODUCT_ID
+    : items[0].creem;
+  if (
+    m !== "demo" &&
+    multiple &&
+    (!/^prod_[a-zA-Z0-9_-]+$/.test(creem) || price < 100 || price > 99999999)
   )
     return fail();
-  await query(
-    "INSERT INTO intents(id,slug,price,creem,receipt,mode) VALUES(?,?,?,?,?,?)",
-    id,
-    slug,
-    p.price,
-    p.creem,
-    await hash(receipt),
-    m,
-  ).run();
+  await db.batch([
+    query(
+      "INSERT INTO intents(id,slug,price,creem,receipt,mode) VALUES(?,?,?,?,?,?)",
+      id,
+      items[0].slug,
+      price,
+      creem,
+      await hash(receipt),
+      m,
+    ),
+    ...items.map((p, i) =>
+      query(
+        "INSERT INTO checkout_lines(intent,slug,price,position) VALUES(?,?,?,?)",
+        id,
+        p.slug,
+        p.price,
+        i,
+      ),
+    ),
+  ]);
   const success = "/thanks?ref=" + id;
   let destination = success;
   if (m === "demo") {
-    if (p.file.startsWith("demo/"))
-      await cfg.FILES.put(
-        p.file,
-        "JustGrabOn preview • " +
-          p.title +
-          "\nSample file only. No payment was made.",
-      );
+    for (const p of items)
+      if (p.file.startsWith("demo/"))
+        await cfg.FILES.put(
+          p.file,
+          "JustGrabOn preview • " +
+            p.title +
+            "\nSample file only. No payment was made.",
+        );
     const o = {
       request_id: id,
       status: "completed",
       customer: { email: email || "buyer@example.test" },
       order: {
         id: "demo_" + id,
-        amount: p.price,
+        amount: price,
         status: "paid",
         currency: "USD",
-        product: p.creem,
+        product: creem,
       },
     };
-    await fulfill({ eventType: "checkout.completed", object: o }, m);
+    if (
+      (await fulfill({ eventType: "checkout.completed", object: o }, m)) !== 200
+    )
+      return fail();
   } else {
     try {
-      const base =
-        m === "live" ? "https://api.creem.io" : "https://test-api.creem.io";
       const res = await fetch(base + "/v1/checkouts", {
         method: "POST",
         headers: {
@@ -79,7 +122,13 @@ export const POST: APIRoute = async ({ url, cookies, request, redirect }) => {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          product_id: p.creem,
+          product_id: creem,
+          ...(multiple
+            ? {
+                custom_price: price,
+                metadata: { item_count: String(items.length) },
+              }
+            : {}),
           units: 1,
           request_id: id,
           success_url: cfg.SITE_URL + success,

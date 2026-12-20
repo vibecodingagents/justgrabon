@@ -21,7 +21,7 @@ const [products, hero, stats, sales] = await Promise.all([
     m,
   ).first<Record<string, number>>(),
   all<Sale>(
-    "SELECT * FROM sales WHERE mode=? ORDER BY created DESC LIMIT 50",
+    "SELECT * FROM order_summary WHERE mode=? ORDER BY created DESC LIMIT 50",
     m,
   ),
 ]);

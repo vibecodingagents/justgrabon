@@ -15,7 +15,7 @@ Open the localhost address printed by Astro. Keep development on loopback. A loc
 
 ## 2. Test
 
-In a separate terminal, run the browser test against the local demo on port 4321. It adds an order and a draft to the local database.
+In a separate terminal, run the browser test against the local demo on port 4321. It adds sample orders and a draft to the local database. The cart test checks adding, removing, clearing, totals and file delivery across phone, tablet and desktop widths.
 
 ```sh
 npx playwright install chromium
@@ -57,6 +57,9 @@ Provide values at the prompts in the configured Cloudflare account. Use a single
 
 ## 4. Connect products and delivery
 
+- Apply the D1 migrations through `0003_cart.sql` before deploying the updated Worker. Existing single-product receipts continue to work.
+- For multi-item checkout, create one additional, reusable one-time USD product in Creem, e.g. “JustGrabOn digital downloads”. Set `CREEM_CART_PRODUCT_ID` in `wrangler.jsonc` to its ID for the current test or live environment. Confirm that the product's tax category fits the catalog. Keep individual Creem IDs for single-item orders. If the cart product is missing, multi-item checkout stops and preserves the cart.
+- In staging, add two products at different prices. Confirm Creem accepts the custom price in cents, shows the combined subtotal and returns that amount in the webhook. Verify that both files download separately, the email lists both titles, sales count one order and a refund removes access to both files. Local tests simulate Creem and Resend.
 - Register the store origin followed by /api/webhook in Creem for checkout.completed, refund.created and dispute.created. Keep this path reachable by Creem. Save the endpoint signing secret using the command above.
 - Create each Creem product as a one-time purchase in USD. At /account sign in as the admin, then visit /admin. Enter its exact Creem product ID and matching listed price. Keep the product hidden until a staging checkout succeeds, or test in the separate staging environment. A mismatched price will block delivery.
 - Add the real descriptions, contents and image alt text. Upload a 4:3 cover in WebP, JPEG or PNG up to 2 MB and the private download up to 25 MB. Bundle a multi-file product in a ZIP. Publish, then test receipt email, library recovery, download and refund. Keep R2 public access disabled.

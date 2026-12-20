@@ -1,0 +1,75 @@
+---
+import { CircleCheck, X } from "@lucide/astro";
+---
+
+<div id="cart-toast" hidden role="status">
+  <CircleCheck size={21} />
+  <span></span>
+  <a href="/cart">View cart</a>
+  <button aria-label="Dismiss">
+    <X size={18} />
+  </button>
+</div>
+<script is:inline>
+  (() => {
+    const toast = document.getElementById("cart-toast"),
+      badge = document.getElementById("cart-count");
+    let timer,
+      busy = false;
+    toast.querySelector("button").onclick = () => (toast.hidden = true);
+    function announce(text) {
+      clearTimeout(timer);
+      toast.querySelector("span").textContent = text;
+      toast.hidden = false;
+      timer = setTimeout(() => (toast.hidden = true), 4600);
+    }
+    function syncCart(slugs) {
+      badge.textContent = slugs.length;
+      badge.hidden = slugs.length === 0;
+      badge.parentElement.setAttribute(
+        "aria-label",
+        "Shopping cart, " + slugs.length + " items",
+      );
+      document.querySelectorAll("[data-add]").forEach((f) => {
+        const exists = slugs.includes(f.dataset.add);
+        f.querySelector("button").hidden = exists;
+        f.querySelector("a").hidden = !exists;
+      });
+    }
+    window.addEventListener("pageshow", (e) => {
+      if (e.persisted) location.reload();
+    });
+    document.querySelectorAll("[data-add]").forEach((f) =>
+      f.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        if (busy) return;
+        busy = true;
+        const button = f.querySelector("button");
+        button.disabled = true;
+        try {
+          const r = await fetch("/api/cart", {
+            method: "POST",
+            headers: { Accept: "application/json" },
+            body: new FormData(f),
+          });
+          const data = await r.json();
+          if (!r.ok) {
+            location.assign(
+              "/cart?notice=" + encodeURIComponent(data.error || "unavailable"),
+            );
+            return;
+          }
+          syncCart(data.slugs);
+          announce(f.dataset.name + " added to cart");
+          if (e.submitter === button)
+            f.querySelector("a").focus({ preventScroll: true });
+        } catch {
+          announce("Couldn’t confirm your change. Check your cart.");
+        } finally {
+          busy = false;
+          button.disabled = false;
+        }
+      }),
+    );
+  })();
+</script>

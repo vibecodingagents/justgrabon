@@ -1,15 +1,23 @@
 ---
 import Layout from "../components/Layout.astro";
-import { query, mode, demo, type Sale, cfg } from "../lib/store";
+import { getCart, setCart } from "../lib/cart";
+import { all, mode, demo, type Sale, cfg } from "../lib/store";
 import { hash } from "../lib/payments";
 const id = Astro.url.searchParams.get("ref") || "";
 const receipt = await hash(Astro.cookies.get("receipt_" + id)?.value || "");
-const sale = await query(
-  "SELECT * FROM sales WHERE intent=? AND mode=? AND intent IN (SELECT id FROM intents WHERE receipt=? AND created>unixepoch()-3600)",
+const items = await all<Sale>(
+  "SELECT * FROM purchased_items WHERE intent=? AND mode=? AND intent IN (SELECT id FROM intents WHERE receipt=? AND created>unixepoch()-3600) ORDER BY position",
   id,
   mode(Astro.url),
   receipt,
-).first<Sale>();
+);
+const sale = items[0];
+if (sale && !sale.reason) {
+  const cart = getCart(Astro.cookies);
+  const remaining = cart.filter((slug) => !items.some((p) => p.slug === slug));
+  if (remaining.length !== cart.length)
+    setCart(Astro.cookies, Astro.url, remaining);
+}
 const unavailable = Astro.url.searchParams.has("unavailable");
 ---
 
@@ -30,11 +38,21 @@ const unavailable = Astro.url.searchParams.has("unavailable");
       <h2>Access withdrawn</h2>
     ) : sale ? (
       <>
-        <h1>Your file is ready</h1>
-        <p>{sale.title}</p>
-        <a class="btn purple" href={"/api/download?ref=" + id}>
-          Download now
-        </a>
+        <h1>
+          {items.length === 1 ? "Your file is ready" : "Your files are ready"}
+        </h1>
+        {items.map((p) => (
+          <div class="ready-item">
+            <img src={p.cover} alt={p.alt} width="64" height="48" />
+            <strong>{p.title}</strong>
+            <a
+              class="btn small purple"
+              href={"/api/download?ref=" + id + "&item=" + p.slug}
+            >
+              Download now
+            </a>
+          </div>
+        ))}
         <p>
           {demo(Astro.url)
             ? "Sample order only. No payment was made."
@@ -65,3 +83,31 @@ const unavailable = Astro.url.searchParams.has("unavailable");
     </a>
   </div>
 </Layout>
+<style>
+  .ready-item {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+    padding: 18px 0;
+    border-bottom: 1px solid var(--line);
+    text-align: left;
+  }
+  .ready-item img {
+    border-radius: 9px;
+    object-fit: cover;
+  }
+  .ready-item strong {
+    flex: 1;
+    min-width: 125px;
+    overflow-wrap: anywhere;
+  }
+  .ready-item .btn {
+    margin: 0;
+  }
+  @media (max-width: 460px) {
+    .ready-item .btn {
+      width: 100%;
+    }
+  }
+</style>

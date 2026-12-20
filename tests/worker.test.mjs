@@ -14,6 +14,7 @@ test("compiled Worker with real local D1 and R2 handles webhooks and revokes acc
     platform: "neutral",
     external: ["node:*", "cloudflare:*"],
   });
+  let checkoutBody;
   let emailBody = "";
   const origin = "https://shop.example.test";
   const mf = new Miniflare(
@@ -31,6 +32,7 @@ test("compiled Worker with real local D1 and R2 handles webhooks and revokes acc
         CREEM_WEBHOOK_SECRET: "fixture",
         RESEND_API_KEY: "fixture",
         CREEM_API_KEY: "fixture",
+        CREEM_CART_PRODUCT_ID: "prod_cart",
       },
       outboundService: async (req) => {
         const host = new URL(req.url).hostname;
@@ -38,10 +40,12 @@ test("compiled Worker with real local D1 and R2 handles webhooks and revokes acc
           emailBody = (await req.json()).text;
           return Response.json({ id: "msg" });
         }
-        if (host === "test-api.creem.io")
+        if (host === "test-api.creem.io") {
+          checkoutBody = await req.json();
           return Response.json({
             checkout_url: "https://checkout.creem.io/example",
           });
+        }
         throw Error("Unexpected outbound request");
       },
     }),
@@ -52,7 +56,8 @@ test("compiled Worker with real local D1 and R2 handles webhooks and revokes acc
     await db.batch(
       (
         readFileSync("migrations/0001_store.sql", "utf8") +
-        readFileSync("migrations/0002_signup.sql", "utf8")
+        readFileSync("migrations/0002_signup.sql", "utf8") +
+        readFileSync("migrations/0003_cart.sql", "utf8")
       )
         .split(";")
         .filter((x) => x.trim())
@@ -206,6 +211,79 @@ test("compiled Worker with real local D1 and R2 handles webhooks and revokes acc
         .first("n"),
       0,
     );
+
+    await db
+      .prepare(
+        "UPDATE products SET creem='prod_other',file='products/brand.zip' WHERE slug='brand-kit'",
+      )
+      .run();
+    await bucket.put("products/brand.zip", "second item");
+    const cartCookie = "jgo_cart=creator-hub.brand-kit";
+    const submitCart = (snapshot) =>
+      get("/api/checkout", {
+        method: "POST",
+        headers: {
+          Origin: origin,
+          "Content-Type": "application/x-www-form-urlencoded",
+          cookie: cartCookie,
+        },
+        body: new URLSearchParams({
+          source: "cart",
+          snapshot,
+          price: "1",
+        }).toString(),
+      });
+    assert.match(
+      (await submitCart("creator-hub:1,brand-kit:2900")).headers.get(
+        "location",
+      ),
+      /changed/,
+    );
+    const checkout = await submitCart("creator-hub:1900,brand-kit:2900");
+    assert.equal(
+      checkout.headers.get("location"),
+      "https://checkout.creem.io/example",
+    );
+    assert.equal(checkoutBody.custom_price, 4800);
+    assert.equal(checkoutBody.product_id, "prod_cart");
+    const ref = checkoutBody.request_id;
+    const rc = checkout.headers.get("set-cookie").split(";")[0];
+    const file = (slug) =>
+      get("/api/download?ref=" + ref + "&item=" + slug, {
+        headers: { cookie: rc },
+      });
+    assert.equal((await file("brand-kit")).status, 403);
+    c.request_id = ref;
+    Object.assign(c.order, {
+      id: "ord_cart",
+      product: "prod_cart",
+      amount: 100,
+      amount_paid: 100,
+    });
+    assert.equal(await hook("checkout.completed", c), 422);
+    Object.assign(c.order, { amount: 4800, amount_paid: 4800 });
+    assert.equal(await hook("checkout.completed", c), 200);
+    assert.equal(await hook("checkout.completed", c), 200);
+    assert.equal(
+      await db
+        .prepare("SELECT COUNT(*) AS n FROM order_summary WHERE reason IS NULL")
+        .first("n"),
+      1,
+    );
+    assert.match(emailBody, /Creator Dashboard/);
+    assert.match(emailBody, /Brand Identity Kit/);
+    assert.equal(await (await file("creator-hub")).text(), "test content");
+    assert.equal(await (await file("brand-kit")).text(), "second item");
+    assert.equal((await file("budget")).status, 403);
+    assert.equal(
+      await hook("refund.created", {
+        order: { id: "ord_cart" },
+        status: "succeeded",
+      }),
+      200,
+    );
+    assert.equal((await file("creator-hub")).status, 403);
+    assert.equal((await file("brand-kit")).status, 403);
   } finally {
     await mf.dispose();
   }
