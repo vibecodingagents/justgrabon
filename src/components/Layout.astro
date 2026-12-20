@@ -11,7 +11,7 @@ const {
   index = false,
   schema,
 } = Astro.props;
-const { admin } = await user(Astro.cookies, Astro.url);
+const { admin, email } = await user(Astro.cookies, Astro.url);
 const ga = /^G-[A-Z0-9]+$/.test(cfg.GA_ID) && index ? cfg.GA_ID : "";
 const canonical = cfg.SITE_URL + Astro.url.pathname;
 ---
@@ -51,16 +51,32 @@ const canonical = cfg.SITE_URL + Astro.url.pathname;
         <a href="/#how">How it works</a>
         <a href="/#faq">FAQ</a>
         {admin && <a href="/admin">Admin</a>}
+        {!email && (
+          <a class="mobile-login" href="/login">
+            Sign in
+          </a>
+        )}
       </nav>
       <div class="actions">
         <a class="saved" href="/?saved=1#shop" aria-label="Saved products">
           <Heart size={21} />
           <i hidden id="count"></i>
         </a>
-        <a href="/account" class="btn small">
-          <UserRound size={17} />
-          My library
-        </a>
+        {email ? (
+          <a href="/account" class="btn small">
+            <UserRound size={17} />
+            My library
+          </a>
+        ) : (
+          <>
+            <a class="login-link" href="/login">
+              Sign in
+            </a>
+            <a class="btn small" href="/signup">
+              Sign up
+            </a>
+          </>
+        )}
         <button
           class="menu"
           aria-label="Menu"
@@ -160,26 +176,22 @@ const canonical = cfg.SITE_URL + Astro.url.pathname;
             page_location: location.origin + location.pathname,
           });
           document.head.append(script);
-          document
-            .querySelectorAll("[data-buy]")
-            .forEach((f) =>
-              f.addEventListener("submit", () =>
-                track("event", "begin_checkout", {
-                  currency: "USD",
-                  value: Number(f.dataset.price),
-                  items: [{ item_id: f.dataset.buy, quantity: 1 }],
-                }),
-              ),
-            );
-          document
-            .querySelectorAll("[data-product]")
-            .forEach((a) =>
-              a.addEventListener("click", () =>
-                track("event", "select_item", {
-                  items: [{ item_id: a.dataset.product }],
-                }),
-              ),
-            );
+          document.querySelectorAll("[data-buy]").forEach((f) =>
+            f.addEventListener("submit", () =>
+              track("event", "begin_checkout", {
+                currency: "USD",
+                value: Number(f.dataset.price),
+                items: [{ item_id: f.dataset.buy, quantity: 1 }],
+              }),
+            ),
+          );
+          document.querySelectorAll("[data-product]").forEach((a) =>
+            a.addEventListener("click", () =>
+              track("event", "select_item", {
+                items: [{ item_id: a.dataset.product }],
+              }),
+            ),
+          );
         }
         if (!localStorage.getItem("metrics")) consent.hidden = false;
         if (localStorage.getItem("metrics") === "yes") analytics();

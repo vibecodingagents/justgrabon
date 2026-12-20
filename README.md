@@ -11,7 +11,7 @@ npm ci
 npm run demo
 ```
 
-Open the localhost address printed by Astro. Keep development on loopback. A local demo without Creem or Resend credentials uses six example products. Choose a product, try sample checkout and download a test text file. Open My library with buyer@example.test for guest purchases or owner@example.test for the dashboard. Click Confirm sign-in. These shortcuts only work in local development with no service keys. Do not share this dev server or point it at production resources.
+Open the localhost address printed by Astro. Keep development on loopback. A local demo without Creem or Resend credentials uses six example products. Choose a product, try sample checkout and download a test text file. Open /login with buyer@example.test for guest purchases or owner@example.test for the dashboard. Click Confirm sign-in. The /signup page collects a name and email. In production the one-time link must be confirmed before a new profile is saved. Existing customer names are preserved. These shortcuts only work in local development with no service keys. Do not share this dev server or point it at production resources.
 
 ## 2. Test
 
@@ -20,6 +20,7 @@ In a separate terminal, run the browser test against the local demo on port 4321
 ```sh
 npx playwright install chromium
 npm run e2e
+node tests/accounts.mjs
 ```
 
 Stop the dev server, then run the release checks. The Worker tests use isolated D1 and R2 with simulated outbound Creem and Resend responses. No API keys are required.

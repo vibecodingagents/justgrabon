@@ -56,7 +56,7 @@ try {
   async function login(who) {
     await page.goto("/account");
     await page.fill("input[name=email]", who + "@example.test");
-    await page.click('button:has-text("Continue in preview")');
+    await page.click('button:has-text("Email me a sign-in link")');
     await page.click('button:has-text("Confirm sign-in")');
     await page.waitForURL("**/account");
   }

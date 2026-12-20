@@ -839,3 +839,56 @@ th {
     transition: none !important;
   }
 }
+.login-link {
+  font-weight: 650;
+  font-size: 15px;
+}
+.mobile-login {
+  display: none;
+}
+.actions .btn,
+.brand {
+  white-space: nowrap;
+}
+.customer-name {
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+.customer-name p {
+  margin: 4px 0;
+}
+@media (max-width: 800px) {
+  .mobile-login {
+    display: block;
+  }
+  .login-link {
+    display: none;
+  }
+}
+@media (max-width: 420px) {
+  header .actions .btn svg {
+    display: none;
+  }
+  header .brand {
+    font-size: 19px;
+  }
+  header .actions {
+    gap: 7px;
+  }
+}
+@media (max-width: 360px) {
+  header .brand {
+    font-size: 17px;
+  }
+  header .brand img {
+    width: 25px;
+    height: 25px;
+  }
+  header .actions {
+    gap: 3px;
+  }
+  header .actions .btn {
+    font-size: 12px;
+    padding: 9px;
+  }
+}

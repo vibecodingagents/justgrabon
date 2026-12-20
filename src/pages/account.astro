@@ -1,107 +1,65 @@
 ---
 import Layout from "../components/Layout.astro";
-import { all, user, demo, mode, money, type Sale } from "../lib/store";
+import { all, user, query, mode, money, type Sale } from "../lib/store";
 const { email, admin } = await user(Astro.cookies, Astro.url);
-const orders = email
-  ? await all<Sale>(
-      "SELECT * FROM sales WHERE email=? AND mode=? ORDER BY created DESC",
-      email,
-      mode(Astro.url),
-    )
-  : [];
-const messages: Record<string, string> = {
-  invalid: "This link or email is invalid or expired. Request a new link.",
-  sent: "Check your inbox. Your one-time link expires in 15 minutes.",
-  limit: "Too many requests. Try again in 10 minutes.",
-  unavailable: "Email sign-in is unavailable. Please try again later.",
-};
-const message = messages[Astro.url.searchParams.get("message") || ""];
+if (!email) return Astro.redirect("/login");
+const displayName = await query(
+  "SELECT display_name FROM customers WHERE email=?",
+  email,
+).first<string>("display_name");
+const orders = await all<Sale>(
+  "SELECT * FROM sales WHERE email=? AND mode=? ORDER BY created DESC",
+  email,
+  mode(Astro.url),
+);
 ---
 
 <Layout title="My library">
-  <div class:list={["wrap", "page", { narrow: !email }]}>
+  <div class="wrap page">
     <h1>My library</h1>
-    {message && (
-      <div class="notice" role="status">
-        {message}
+    <div class="row">
+      <div class="customer-name">
+        {displayName && <h3>{displayName}</h3>}
+        <p>{email}</p>
       </div>
-    )}
-    {!email ? (
-      <div class="panel white">
-        <h3>Sign in with your email</h3>
-        <p>Use the email you entered at checkout to find all your downloads.</p>
-        <form action="/api/auth" method="post">
-          <input type="hidden" name="action" value="request" />
-          <label>
-            Email address
-            <input
-              type="email"
-              name="email"
-              autocomplete="email"
-              required
-              placeholder="you@example.com"
-            />
-          </label>
-          <button class="btn purple wide">
-            {demo(Astro.url)
-              ? "Continue in preview"
-              : "Email me a sign-in link"}
-          </button>
-        </form>
-        {demo(Astro.url) && (
-          <p>
-            Preview accounts use buyer@example.test for purchases and
-            owner@example.test for the admin panel. No email is sent.
-          </p>
-        )}
-      </div>
-    ) : (
-      <>
-        <div class="row">
-          <p>{email}</p>
-          {admin && (
-            <a class="btn small" href="/admin">
-              Admin dashboard
+      {admin && (
+        <a class="btn small" href="/admin">
+          Admin dashboard
+        </a>
+      )}
+      <form method="post" action="/api/auth">
+        <button class="pill" name="action" value="logout">
+          Sign out
+        </button>
+      </form>
+    </div>
+    {orders.length ? (
+      orders.map((p) => (
+        <div class="entry row">
+          <img src={p.cover} alt={p.alt} />
+          <div class="grow">
+            <h3>{p.title}</h3>
+            <small>
+              {new Date(p.created * 1000).toLocaleDateString("en-US")} ·{" "}
+              {money(p.total)} USD
+            </small>
+          </div>
+          {p.reason ? (
+            <small>Access withdrawn</small>
+          ) : (
+            <a class="btn purple small" href={"/api/download?ref=" + p.intent}>
+              Download
             </a>
           )}
-          <form method="post" action="/api/auth">
-            <button class="pill" name="action" value="logout">
-              Sign out
-            </button>
-          </form>
         </div>
-        {orders.length ? (
-          orders.map((p) => (
-            <div class="entry row">
-              <img src={p.cover} alt={p.alt} />
-              <div class="grow">
-                <h3>{p.title}</h3>
-                <small>
-                  {new Date(p.created * 1000).toLocaleDateString("en-US")} ·{" "}
-                  {money(p.total)} USD
-                </small>
-              </div>
-              {p.reason ? (
-                <small>Access withdrawn</small>
-              ) : (
-                <a
-                  class="btn purple small"
-                  href={"/api/download?ref=" + p.intent}
-                >
-                  Download
-                </a>
-              )}
-            </div>
-          ))
-        ) : (
-          <div class="panel center">
-            <h3>Your library is empty</h3>
-            <a class="btn" href="/#shop">
-              Explore products
-            </a>
-          </div>
-        )}
-      </>
+      ))
+    ) : (
+      <div class="panel center">
+        <h3>Your library is empty</h3>
+        <a class="btn" href="/#shop">
+          Explore products
+        </a>
+      </div>
     )}
   </div>
 </Layout>

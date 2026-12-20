@@ -44,4 +44,4 @@ The website emits canonical URLs, a dynamic sitemap, robots rules, product and o
 
 ## Deployment boundary
 
-The separate owner-only hosted preview uses a shared demonstration identity and a simulated purchase flow. Keep it private. Deploy this repository to your own Cloudflare account for the public store. The production build disables local demo sign-in and simulated checkouts. Configure separate test and live credentials, databases and buckets. Never place purchased files, personal information or secrets in the public repository.
+The separate hosted preview uses ChatGPT identity and a simulated purchase flow. Deploy this repository to your own Cloudflare account for the public store. The production build disables local demo sign-in and simulated checkouts. Configure separate test and live credentials, databases and buckets. Never place purchased files, personal information or secrets in the public repository.

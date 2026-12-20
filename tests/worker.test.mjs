@@ -14,6 +14,7 @@ test("compiled Worker with real local D1 and R2 handles webhooks and revokes acc
     platform: "neutral",
     external: ["node:*", "cloudflare:*"],
   });
+  let emailBody = "";
   const origin = "https://shop.example.test";
   const mf = new Miniflare(
     convertV4MiniflareOptions({
@@ -33,7 +34,10 @@ test("compiled Worker with real local D1 and R2 handles webhooks and revokes acc
       },
       outboundService: async (req) => {
         const host = new URL(req.url).hostname;
-        if (host === "api.resend.com") return Response.json({ id: "msg" });
+        if (host === "api.resend.com") {
+          emailBody = (await req.json()).text;
+          return Response.json({ id: "msg" });
+        }
         if (host === "test-api.creem.io")
           return Response.json({
             checkout_url: "https://checkout.creem.io/example",
@@ -46,7 +50,10 @@ test("compiled Worker with real local D1 and R2 handles webhooks and revokes acc
     const db = await mf.getD1Database("DB");
     const bucket = await mf.getR2Bucket("FILES");
     await db.batch(
-      readFileSync("migrations/0001_store.sql", "utf8")
+      (
+        readFileSync("migrations/0001_store.sql", "utf8") +
+        readFileSync("migrations/0002_signup.sql", "utf8")
+      )
         .split(";")
         .filter((x) => x.trim())
         .map((sql) => db.prepare(sql)),
@@ -60,6 +67,59 @@ test("compiled Worker with real local D1 and R2 handles webhooks and revokes acc
     await bucket.put("products/book.pdf", "test content");
     const get = (path, options = {}) =>
       mf.dispatchFetch(origin + path, { redirect: "manual", ...options });
+    const auth = (data) =>
+      get("/api/auth", {
+        method: "POST",
+        headers: {
+          Origin: origin,
+          "Content-Type": "application/x-www-form-urlencoded",
+        },
+        body: new URLSearchParams(data).toString(),
+      });
+    const email = "demo@example.test";
+    assert.equal(
+      (await auth({ action: "signup", email, name: " " })).headers.get(
+        "location",
+      ),
+      "/signup?message=invalid",
+    );
+    assert.equal(
+      (await auth({ action: "signup", email, name: "River" })).headers.get(
+        "location",
+      ),
+      "/signup?message=sent",
+    );
+    assert.equal(
+      await db.prepare("SELECT count(*) n FROM customers").first("n"),
+      0,
+    );
+    const token = emailBody.split("#")[1].split("\n")[0];
+    const verified = await auth({ action: "verify", token });
+    assert.equal(verified.headers.get("location"), "/account");
+    assert.match(verified.headers.get("set-cookie"), /HttpOnly/i);
+    assert.equal(
+      (await auth({ action: "verify", token })).headers.get("location"),
+      "/login?message=expired",
+    );
+    assert.equal(
+      await db
+        .prepare("SELECT display_name FROM customers WHERE email=?")
+        .bind(email)
+        .first("display_name"),
+      "River",
+    );
+    await auth({ action: "signup", email, name: "Other" });
+    await auth({
+      action: "verify",
+      token: emailBody.split("#")[1].split("\n")[0],
+    });
+    assert.equal(
+      await db
+        .prepare("SELECT display_name FROM customers WHERE email=?")
+        .bind(email)
+        .first("display_name"),
+      "River",
+    );
     const create = async () => {
       const response = await get("/api/checkout", {
         method: "POST",

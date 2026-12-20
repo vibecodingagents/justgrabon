@@ -1,15 +1,20 @@
 ---
+const signup = Astro.url.searchParams.has("signup");
 import Layout from "../components/Layout.astro";
 ---
 
-<Layout title="Confirm sign-in">
+<Layout title={signup ? "Confirm account" : "Confirm sign-in"}>
   <div class="wrap narrow center panel">
-    <h2>Open your library</h2>
-    <p>Confirm your sign-in on this device.</p>
+    <h2>{signup ? "Confirm your account" : "Open your library"}</h2>
+    <p>
+      {signup
+        ? "Verify your email to finish setting up your library."
+        : "Confirm your sign-in on this device."}
+    </p>
     <form method="post" action="/api/auth">
       <input type="hidden" name="token" id="token" />
       <button class="btn" name="action" value="verify">
-        Confirm sign-in
+        {signup ? "Confirm account" : "Confirm sign-in"}
       </button>
     </form>
   </div>

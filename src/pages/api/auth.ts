@@ -11,7 +11,9 @@ import { token, hash, address } from "../../lib/payments";
 export const POST: APIRoute = async ({ url, cookies, request, redirect }) => {
   const form = await request.formData(),
     action = form.get("action");
-  const back = (msg: string) => redirect("/account?message=" + msg, 303);
+  const signup = action === "signup";
+  const back = (msg: string) =>
+    redirect((signup ? "/signup" : "/login") + "?message=" + msg, 303);
   if (action === "logout") {
     await query(
       "DELETE FROM auth WHERE token=?",
@@ -25,7 +27,10 @@ export const POST: APIRoute = async ({ url, cookies, request, redirect }) => {
     }
     return redirect("/", 303);
   }
-  if (action === "request") {
+  if (signup || action === "request") {
+    const name = signup ? String(form.get("name") || "").trim() : null;
+    if (signup && (!name || name.length > 80 || /[\x00-\x1F\x7F]/.test(name)))
+      return back("invalid");
     const email = address(form.get("email"));
     if (!email) return back("invalid");
     if (
@@ -38,16 +43,18 @@ export const POST: APIRoute = async ({ url, cookies, request, redirect }) => {
       return back("limit");
     const code = token();
     await query(
-      "INSERT INTO auth VALUES(?,?,'login',unixepoch()+900)",
+      "INSERT INTO auth(token,email,purpose,expires,pending_name) VALUES(?,?,?,unixepoch()+900,?)",
       await hash(code),
       email,
+      signup ? "signup" : "login",
+      name,
     ).run();
-    const link = "/verify#" + code;
+    const link = (signup ? "/verify?signup=1#" : "/verify#") + code;
     if (demo(url)) return redirect(link, 303);
     try {
       await send(
         email,
-        "Sign in to JustGrabOn",
+        signup ? "Confirm your JustGrabOn account" : "Sign in to JustGrabOn",
         "Open this one-time link within 15 minutes to access your library.\n" +
           cfg.SITE_URL +
           link +
@@ -60,16 +67,21 @@ export const POST: APIRoute = async ({ url, cookies, request, redirect }) => {
     return back("sent");
   }
   if (action !== "verify") return back("invalid");
-  const email = await query(
-    "DELETE FROM auth WHERE token=? AND purpose='login' AND expires>unixepoch() RETURNING email",
+  const record = await query(
+    "DELETE FROM auth WHERE token=? AND purpose IN ('login','signup') AND expires>unixepoch() RETURNING email,pending_name",
     await hash(String(form.get("token"))),
-  ).first<string>("email");
-  if (!email) return back("invalid");
+  ).first<{ email: string; pending_name: string | null }>();
+  if (!record) return back("expired");
+  const { email, pending_name } = record;
   const session = token(),
     seconds = email === cfg.ADMIN_EMAIL?.toLowerCase() ? 28800 : 604800;
-  await query("INSERT OR IGNORE INTO customers(email) VALUES(?)", email).run();
   await query(
-    "INSERT INTO auth VALUES(?,?,'session',unixepoch()+?)",
+    "INSERT INTO customers(email,display_name) VALUES(?,?) ON CONFLICT(email) DO UPDATE SET display_name=coalesce(customers.display_name,excluded.display_name)",
+    email,
+    pending_name,
+  ).run();
+  await query(
+    "INSERT INTO auth(token,email,purpose,expires) VALUES(?,?,'session',unixepoch()+?)",
     await hash(session),
     email,
     seconds,
