@@ -1,0 +1,28 @@
+---
+import Layout from "../components/Layout.astro";
+import { cfg } from "../lib/store";
+---
+
+<Layout title="Privacy">
+  <div class="wrap page narrow">
+    <h1>Privacy</h1>
+    <p>
+      JustGrabOn stores your email, purchase history and file download counts to
+      provide your library and support. Creem processes payments. We use
+      Cloudflare to host the store and Resend to deliver sign-in and order
+      emails.
+    </p>
+    <h3>On your device</h3>
+    <p>
+      Essential cookies keep you signed in and connect a completed checkout with
+      your download. Saved products are kept in this browser.
+    </p>
+    <p>
+      When enabled, Google Analytics measures store visits and checkout clicks
+      only after you agree. Use Cookie settings to reconsider your choice.
+    </p>
+    <a class="textlink" href={"mailto:" + cfg.SUPPORT_EMAIL}>
+      Contact us about your data
+    </a>
+  </div>
+</Layout>

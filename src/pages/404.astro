@@ -1,0 +1,13 @@
+---
+import Layout from "../components/Layout.astro";
+Astro.response.status = 404;
+---
+
+<Layout title="Page not found">
+  <div class="wrap page center">
+    <h1>Page not found</h1>
+    <a href="/#shop" class="btn">
+      Back to shop
+    </a>
+  </div>
+</Layout>

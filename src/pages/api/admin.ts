@@ -1,0 +1,106 @@
+import type { APIRoute } from "astro";
+import { cfg, demo, query, user, type Product } from "../../lib/store";
+export const POST: APIRoute = async ({ request, cookies, url, redirect }) => {
+  if (!(await user(cookies, url)).admin)
+    return new Response("Forbidden", { status: 403 });
+  const error = (s: string) =>
+    new Response(s + " Go back to edit the form.", { status: 400 });
+  if (Number(request.headers.get("content-length")) > 28000000)
+    return error("Upload exceeds 28 MB.");
+  const f = await request.formData();
+  const field = (k: string) => String(f.get(k) || "").trim();
+  if (field("action") === "copy") {
+    const fields = ["headline", "accent", "intro"].map(field);
+    if (fields.some((v, i) => !v || v.length > (i === 2 ? 200 : 40)))
+      return error("Invalid homepage text.");
+    await query(
+      "UPDATE copy SET headline=?,accent=?,intro=? WHERE id=1",
+      ...fields,
+    ).run();
+    return redirect("/admin?saved=1", 303);
+  }
+  const slug = field("slug"),
+    price = Math.round(Number(field("price")) * 100),
+    creem = field("creem"),
+    published = field("published") ? 1 : 0;
+  if (
+    !/^[a-z0-9][a-z0-9-]{0,70}$/.test(slug) ||
+    !Number.isSafeInteger(price) ||
+    price <= 0 ||
+    price > 10000000
+  )
+    return error("Check the slug and USD price.");
+  const prev = await query(
+    "SELECT * FROM products WHERE slug=?",
+    slug,
+  ).first<Product>();
+  if ((prev?.slug || "") !== field("original"))
+    return error("Slug already used or changed.");
+  const fields = [
+    "title",
+    "category",
+    "format",
+    "description",
+    "contents",
+    "alt",
+  ].map(field);
+  if (fields.some((v, i) => !v || v.length > [110, 32, 34, 3000, 3000, 180][i]))
+    return error("Check product text and alt text.");
+  if (
+    creem &&
+    (await query(
+      "SELECT slug FROM products WHERE creem=? AND slug!=?",
+      creem,
+      slug,
+    ).first())
+  )
+    return error("That Creem ID is already used.");
+  if (
+    published &&
+    !/^prod_[A-Za-z0-9_-]+$/.test(creem) &&
+    !(demo(url) && creem.startsWith("demo_"))
+  )
+    return error("Enter the matching Creem product ID.");
+  let file = prev?.file || "",
+    cover = prev?.cover || "";
+  const upload = f.get("file"),
+    pic = f.get("cover");
+  if (pic instanceof File && pic.size) {
+    const ext = (
+      {
+        "image/jpeg": "jpg",
+        "image/webp": "webp",
+        "image/png": "png",
+      } as Record<string, string>
+    )[pic.type];
+    if (!ext || pic.size > 2000000)
+      return error("Use JPG, WebP or PNG up to 2 MB.");
+    const key = "covers/" + crypto.randomUUID() + "." + ext;
+    await cfg.FILES.put(key, await pic.arrayBuffer(), {
+      httpMetadata: { contentType: pic.type },
+    });
+    cover = "/" + key;
+  }
+  if (upload instanceof File && upload.size) {
+    if (upload.size > 25000000) return error("File exceeds 25 MB.");
+    file =
+      "products/" +
+      crypto.randomUUID() +
+      (upload.name.match(/\.[a-zA-Z\d]{1,12}$/)?.[0] || ".bin");
+    await cfg.FILES.put(file, await upload.arrayBuffer());
+  }
+  if (published && (!cover || !file))
+    return error("Add a file and cover before publishing.");
+  await query(
+    `INSERT INTO products(slug,title,category,format,description,contents,alt,price,cover,creem,file,published) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
+ ON CONFLICT(slug) DO UPDATE SET title=excluded.title,category=excluded.category,format=excluded.format,description=excluded.description,contents=excluded.contents,alt=excluded.alt,price=excluded.price,cover=excluded.cover,creem=excluded.creem,file=excluded.file,published=excluded.published`,
+    slug,
+    ...fields,
+    price,
+    cover,
+    creem || null,
+    file,
+    published,
+  ).run();
+  return redirect("/admin?saved=1", 303);
+};

@@ -1,0 +1,260 @@
+---
+import Layout from "../components/Layout.astro";
+import {
+  list,
+  query,
+  all,
+  copy,
+  money,
+  mode,
+  user,
+  type Sale,
+} from "../lib/store";
+if (!(await user(Astro.cookies, Astro.url)).admin)
+  return Astro.redirect("/account");
+const m = mode(Astro.url);
+const [products, hero, stats, sales] = await Promise.all([
+  list(true),
+  copy(),
+  query(
+    "SELECT coalesce(sum(total),0) AS gross,count(*) AS orders,count(DISTINCT email) AS buyers,coalesce(sum(downloads),0) AS downloads FROM sales WHERE reason IS NULL AND mode=?",
+    m,
+  ).first<Record<string, number>>(),
+  all<Sale>(
+    "SELECT * FROM sales WHERE mode=? ORDER BY created DESC LIMIT 50",
+    m,
+  ),
+]);
+const edit = Astro.url.searchParams.get("edit"),
+  p = products.find((x) => x.slug === edit);
+---
+
+<Layout title="Admin dashboard">
+  <div class="wrap page">
+    <div class="row">
+      <h1>Store dashboard</h1>
+      <a class="btn purple small" href="/admin?edit=new#editor">
+        Add product
+      </a>
+    </div>
+    {Astro.url.searchParams.has("saved") && (
+      <div class="notice">Changes saved.</div>
+    )}
+    {m !== "live" && (
+      <p class="notice">
+        {m === "demo"
+          ? "Preview orders only. No money changes hands."
+          : "Creem test mode"}
+      </p>
+    )}
+    <div class="metrics">
+      {[
+        ["Gross sales", money(stats!.gross)],
+        ["Paid orders", stats!.orders],
+        ["Customers", stats!.buyers],
+        ["Downloads", stats!.downloads],
+      ].map(([label, value]) => (
+        <div>
+          {label}
+          <strong>{value}</strong>
+        </div>
+      ))}
+    </div>
+    <p>
+      <small>
+        All-time USD totals include taxes and exclude refunded or disputed
+        orders.
+      </small>
+    </p>
+    <div class="panel white">
+      <h3>Recent orders</h3>
+      {sales.length ? (
+        <div class="scroll">
+          <table>
+            <thead>
+              <tr>
+                {[
+                  "Date",
+                  "Product",
+                  "Customer",
+                  "Total",
+                  "Status",
+                  "Downloads",
+                ].map((x) => (
+                  <th>{x}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {sales.map((s) => (
+                <tr>
+                  <td>
+                    {new Date(s.created * 1000).toISOString().slice(0, 10)}
+                  </td>
+                  <td>{s.title}</td>
+                  <td>{s.email}</td>
+                  <td>{money(s.total)}</td>
+                  <td>
+                    {s.reason || "Paid"}
+                    {!s.sent && m !== "demo" && !s.reason
+                      ? " · email pending"
+                      : ""}
+                  </td>
+                  <td>{s.downloads}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <p>No orders yet.</p>
+      )}
+    </div>
+    <h2>Products</h2>
+    {products.map((item) => (
+      <div class="row entry">
+        {item.cover && <img src={item.cover} alt={item.alt} />}
+        <div class="grow">
+          <h3>{item.title}</h3>
+          <small>
+            {money(item.price)} · {item.published ? "Published" : "Draft"}
+          </small>
+        </div>
+        <a class="pill" href={"/admin?edit=" + item.slug + "#editor"}>
+          Edit
+        </a>
+      </div>
+    ))}
+    {edit && (
+      <form
+        id="editor"
+        class="panel"
+        action="/api/admin"
+        method="post"
+        enctype="multipart/form-data"
+      >
+        <h2>{p ? "Edit product" : "Add product"}</h2>
+        <p>
+          Set up a one-time USD product in Creem with the same price. Previous
+          buyers receive the latest uploaded file.
+        </p>
+        <input type="hidden" name="original" value={p?.slug || ""} />
+        <div class="cols">
+          <label>
+            Title
+            <input name="title" value={p?.title} maxlength="110" required />
+          </label>
+          <label>
+            URL slug
+            <input
+              name="slug"
+              pattern="[a-z0-9][a-z0-9\-]{0,70}"
+              value={p?.slug}
+              readonly={!!p}
+              required
+            />
+          </label>
+        </div>
+        <div class="cols">
+          <label>
+            Category
+            <input
+              name="category"
+              value={p?.category}
+              maxlength="32"
+              required
+            />
+          </label>
+          <label>
+            File format
+            <input name="format" value={p?.format} maxlength="34" required />
+          </label>
+        </div>
+        <div class="cols">
+          <label>
+            Price in USD
+            <input
+              name="price"
+              type="number"
+              step=".01"
+              min=".01"
+              value={p ? p.price / 100 : ""}
+              required
+            />
+          </label>
+          <label>
+            Creem product ID
+            <input name="creem" placeholder="prod_..." value={p?.creem} />
+          </label>
+        </div>
+        <label>
+          Description
+          <textarea
+            name="description"
+            required
+            maxlength="3000"
+          >{p?.description}</textarea>
+        </label>
+        <label>
+          What’s included, one item per line
+          <textarea
+            name="contents"
+            required
+            maxlength="3000"
+          >{p?.contents}</textarea>
+        </label>
+        <label>
+          Image alt text
+          <input name="alt" required maxlength="180" value={p?.alt} />
+        </label>
+        <label>
+          Public cover · JPG, PNG or WebP under 2 MB {p?.cover ? "· saved" : ""}
+          <input
+            name="cover"
+            type="file"
+            accept="image/png,image/jpeg,image/webp"
+          />
+        </label>
+        <label>
+          Private download · up to 25 MB {p?.file ? "· saved" : ""}
+          <input name="file" type="file" />
+        </label>
+        <div class="row">
+          <label>
+            <input name="published" type="checkbox" checked={!!p?.published} />{" "}
+            Published
+          </label>
+          <button class="btn purple">Save product</button>
+        </div>
+      </form>
+    )}
+    <details class="panel white">
+      <summary>Homepage editor</summary>
+      <form method="post" action="/api/admin">
+        <input type="hidden" name="action" value="copy" />
+        <label>
+          First line
+          <input
+            name="headline"
+            value={hero?.headline}
+            maxlength="40"
+            required
+          />
+        </label>
+        <label>
+          Second line
+          <input name="accent" value={hero?.accent} maxlength="40" required />
+        </label>
+        <label>
+          Introduction
+          <textarea
+            name="intro"
+            maxlength="200"
+            required
+          >{hero?.intro}</textarea>
+        </label>
+        <button class="btn">Save homepage</button>
+      </form>
+    </details>
+  </div>
+</Layout>

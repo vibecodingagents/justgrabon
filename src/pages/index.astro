@@ -1,0 +1,313 @@
+---
+import Layout from "../components/Layout.astro";
+import {
+  ArrowDown,
+  ArrowUpRight,
+  Heart,
+  Search,
+  ChevronDown,
+  LayoutGrid,
+  PanelsTopLeft,
+  SwatchBook,
+  BookOpen,
+  Table2,
+  Package,
+  Download,
+  ShieldCheck,
+  MousePointer2,
+  Plus,
+  Zap,
+  ArrowDownWideNarrow,
+} from "@lucide/astro";
+import { list, money, copy, cfg } from "../lib/store";
+const [products, hero] = await Promise.all([list(), copy()]);
+const categories = [
+  "All products",
+  ...new Set(products.map((p) => p.category)),
+];
+const icons: Record<string, typeof LayoutGrid> = {
+  "All products": LayoutGrid,
+  Templates: PanelsTopLeft,
+  "Design assets": SwatchBook,
+  "E-books": BookOpen,
+  Spreadsheets: Table2,
+};
+const faqs = [
+  [
+    "Where do I find my downloads?",
+    "After payment is confirmed, download on the confirmation page or open My library using your checkout email. We also send a link to your library.",
+  ],
+  [
+    "Do I need an account to buy?",
+    "No. You can check out as a guest and use a one-time sign-in link to return to your library later.",
+  ],
+  [
+    "What currency are prices in?",
+    "Prices are listed in US dollars. Creem shows the final amount and any applicable taxes during checkout.",
+  ],
+  [
+    "Can I download my purchase again?",
+    "Yes. Sign in with your purchase email and choose Download on any active purchase.",
+  ],
+];
+---
+
+<Layout
+  title="Digital templates, guides and creative tools"
+  description={hero?.intro}
+  index
+  schema={{
+    "@context": "https://schema.org",
+    "@type": "WebSite",
+    name: "JustGrabOn",
+    url: cfg.SITE_URL,
+  }}
+>
+  <div class="wrap">
+    <section class="hero">
+      <div class="heroCopy">
+        <div class="eyebrow">
+          <Zap fill="currentColor" size={15} />
+          Instant digital downloads
+        </div>
+        <h1>
+          {hero?.headline}
+          <br />
+          <em>{hero?.accent}</em>
+        </h1>
+        <p>{hero?.intro}</p>
+        <a href="#shop" class="btn purple">
+          Explore products <ArrowDown size={18} />
+        </a>
+      </div>
+      <div class="art">
+        <img
+          src="/downloads.webp"
+          alt="Downloadable templates, images and guides in a yellow folder"
+          width="1050"
+          height="700"
+          fetchpriority="high"
+        />
+        <svg
+          class="spark"
+          viewBox="0 0 60 60"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="4"
+          stroke-linecap="round"
+        >
+          <path d="M13 31 4 14M25 25 27 4M36 30 54 17" />
+        </svg>
+        <svg class="star" viewBox="0 0 60 60">
+          <path
+            d="M30 0Q30 30 60 30Q30 30 30 60Q30 30 0 30Q30 30 30 0"
+            fill="currentColor"
+          />
+        </svg>
+      </div>
+    </section>
+    <section id="shop">
+      <div class="shoprow">
+        <h2 id="heading">Browse products</h2>
+        <div class="tools">
+          <label class="search">
+            <Search size={19} />
+            <input
+              id="search"
+              type="search"
+              placeholder="Search products..."
+              aria-label="Search products"
+            />
+          </label>
+          <label class="sort" data-label="Featured">
+            <ArrowDownWideNarrow size={18} />
+            <select id="sort" aria-label="Sort products">
+              <option value="">Featured</option>
+              <option value="low">Price low to high</option>
+              <option value="high">Price high to low</option>
+              <option value="name">Name A–Z</option>
+            </select>
+            <ChevronDown size={15} />
+          </label>
+        </div>
+      </div>
+      <div class="cats">
+        {categories.map((c, i) => {
+          const Icon = icons[c] || Package;
+          return (
+            <button
+              class="pill"
+              aria-pressed={i === 0 ? "true" : "false"}
+              data-cat={c}
+            >
+              <Icon size={16} />
+              {c}
+            </button>
+          );
+        })}
+      </div>
+      <div class="grid" id="grid">
+        {products.map((p, i) => (
+          <article
+            class="card"
+            data-num={i}
+            data-title={p.title}
+            data-slug={p.slug}
+            data-price={p.price}
+            data-category={p.category}
+            data-match={[
+              p.title,
+              p.format,
+              p.category,
+              p.description,
+              p.slug,
+              p.alt,
+              p.contents,
+            ]
+              .join(" ")
+              .toLowerCase()}
+          >
+            <a data-product={p.slug} href={"/products/" + p.slug}>
+              <div class="cover">
+                <img
+                  src={p.cover}
+                  width="720"
+                  height="540"
+                  alt={p.alt}
+                  loading={i < 4 ? "eager" : "lazy"}
+                />
+              </div>
+              <div class="meta">
+                {p.category} <span>·</span> {p.format}
+              </div>
+              <div class="row">
+                <h3>{p.title}</h3>
+                <strong>{money(p.price)}</strong>
+              </div>
+            </a>
+            <button data-save={p.slug} aria-label={"Save " + p.title}>
+              <Heart size={18} />
+            </button>
+          </article>
+        ))}
+      </div>
+      <div id="empty" class="panel center" hidden={products.length > 0}>
+        {products.length ? (
+          <>
+            <h3>No matching products</h3>
+            <p>Try a different search or category.</p>
+            <a class="btn" href="/#shop">
+              Show all products
+            </a>
+          </>
+        ) : (
+          <h3>Our first collection is coming soon.</h3>
+        )}
+      </div>
+    </section>
+    <section id="how">
+      <h2>How it works</h2>
+      <div class="steps">
+        {[
+          [
+            MousePointer2,
+            "Choose a product",
+            "See the file format and what’s included before you buy.",
+          ],
+          [
+            ShieldCheck,
+            "Pay securely",
+            "Use your email at checkout with Creem. No password needed.",
+          ],
+          [
+            Download,
+            "Download your files",
+            "Save your files right away and find them again in My library.",
+          ],
+        ].map(([Icon, title, body]: any) => (
+          <div>
+            <Icon size={26} />
+            <h3>{title}</h3>
+            <p>{body}</p>
+          </div>
+        ))}
+      </div>
+    </section>
+    <section id="faq">
+      <h2>Frequently asked questions</h2>
+      <div>
+        {faqs.map(([q, a]) => (
+          <details>
+            <summary>
+              {q}
+              <Plus size={19} />
+            </summary>
+            <p>{a}</p>
+          </details>
+        ))}
+        <a class="textlink" href={"mailto:" + cfg.SUPPORT_EMAIL}>
+          Contact support <ArrowUpRight size={16} />
+        </a>
+      </div>
+    </section>
+  </div>
+  <script is:inline>
+    (() => {
+      const get = (s) => document.querySelector(s),
+        grid = get("#grid"),
+        items = [...grid.children],
+        search = get("#search"),
+        sort = get("#sort");
+      let cat = "All products",
+        only = new URLSearchParams(location.search).has("saved");
+      function filter() {
+        sort.parentElement.dataset.label = sort.selectedOptions[0].textContent;
+        let count = 0;
+        const term = search.value.trim().toLowerCase();
+        get("#heading").textContent = only
+          ? "Saved products"
+          : "Browse products";
+        const sorted = [...items].sort((a, b) => {
+          const x = a.dataset,
+            y = b.dataset;
+          return sort.value === "low"
+            ? x.price - y.price
+            : sort.value === "high"
+              ? y.price - x.price
+              : sort.value === "name"
+                ? x.title.localeCompare(y.title)
+                : x.num - y.num;
+        });
+        for (const el of sorted) {
+          const d = el.dataset;
+          el.hidden =
+            (cat !== "All products" && cat !== d.category) ||
+            !d.match.includes(term) ||
+            (only &&
+              el.querySelector("[data-save]").getAttribute("aria-pressed") !==
+                "true");
+          if (!el.hidden) count++;
+          grid.append(el);
+        }
+        get("#empty").hidden = count > 0;
+      }
+      document.querySelectorAll("[data-cat]").forEach(
+        (b) =>
+          (b.onclick = () => {
+            document
+              .querySelectorAll("[data-cat]")
+              .forEach((el) => el.setAttribute("aria-pressed", el === b));
+            cat = b.dataset.cat;
+            if (only && cat === "All products") {
+              only = false;
+              history.replaceState(null, "", "/#shop");
+            }
+            filter();
+          }),
+      );
+      search.oninput = sort.onchange = filter;
+      window.addEventListener("savedchange", filter);
+      window.addEventListener("pageshow", filter);
+    })();
+  </script>
+</Layout>

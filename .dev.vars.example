@@ -1,0 +1,4 @@
+ADMIN_EMAIL="owner@example.test"
+CREEM_API_KEY=""
+CREEM_WEBHOOK_SECRET=""
+RESEND_API_KEY=""

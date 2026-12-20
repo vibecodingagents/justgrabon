@@ -1,0 +1,67 @@
+---
+import Layout from "../components/Layout.astro";
+import { query, mode, demo, type Sale, cfg } from "../lib/store";
+import { hash } from "../lib/payments";
+const id = Astro.url.searchParams.get("ref") || "";
+const receipt = await hash(Astro.cookies.get("receipt_" + id)?.value || "");
+const sale = await query(
+  "SELECT * FROM sales WHERE intent=? AND mode=? AND intent IN (SELECT id FROM intents WHERE receipt=? AND created>unixepoch()-3600)",
+  id,
+  mode(Astro.url),
+  receipt,
+).first<Sale>();
+const unavailable = Astro.url.searchParams.has("unavailable");
+---
+
+<Layout title="Your download">
+  <div class="wrap page narrow center">
+    {unavailable ? (
+      <>
+        <h2>Checkout is unavailable</h2>
+        <p>
+          Please try again later or{" "}
+          <a class="back" href={"mailto:" + cfg.SUPPORT_EMAIL}>
+            contact us
+          </a>
+          .
+        </p>
+      </>
+    ) : sale?.reason ? (
+      <h2>Access withdrawn</h2>
+    ) : sale ? (
+      <>
+        <h1>Your file is ready</h1>
+        <p>{sale.title}</p>
+        <a class="btn purple" href={"/api/download?ref=" + id}>
+          Download now
+        </a>
+        <p>
+          {demo(Astro.url)
+            ? "Sample order only. No payment was made."
+            : "We’ll send a link to your library by email."}
+        </p>
+      </>
+    ) : (
+      <>
+        <h2>Waiting for confirmation</h2>
+        <p id="pending">
+          We’ll check again shortly. If you’ve already paid, you can also check
+          your email for a link to your library.
+        </p>
+        <script is:inline>
+          const k = "retry-" + location.search,
+            n = Number(sessionStorage.getItem(k) || 0);
+          if (n < 10) {
+            sessionStorage.setItem(k, n + 1);
+            setTimeout(() => location.reload(), 3000);
+          } else
+            document.querySelector("#pending").textContent =
+              "Still waiting. Please check your email or sign in to your library. Contact support if your order is missing.";
+        </script>
+      </>
+    )}
+    <a class="back" href="/account">
+      My library
+    </a>
+  </div>
+</Layout>

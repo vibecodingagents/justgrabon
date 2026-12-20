@@ -1,0 +1,23 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "justgrabon",
+  "compatibility_date": "2026-08-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "main": "@astrojs/cloudflare/entrypoints/server",
+  "assets": { "binding": "ASSETS", "directory": "./dist" },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "justgrabon",
+      "database_id": "00000000-0000-0000-0000-000000000000",
+    },
+  ],
+  "r2_buckets": [{ "binding": "FILES", "bucket_name": "justgrabon-files" }],
+  "vars": {
+    "SITE_URL": "https://justgrabon.com",
+    "PAYMENT_MODE": "test",
+    "GA_ID": "",
+    "SUPPORT_EMAIL": "support@justgrabon.com",
+    "MAIL_FROM": "JustGrabOn <orders@justgrabon.com>",
+  },
+}

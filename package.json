@@ -1,0 +1,38 @@
+{
+  "name": "justgrabon",
+  "private": true,
+  "type": "module",
+  "version": "1.0.0",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview",
+    "db:local": "wrangler d1 migrations apply DB --local",
+    "test": "node --test tests/*.test.mjs",
+    "e2e": "node tests/browser.mjs",
+    "check": "astro check",
+    "demo": "npm run db:local && wrangler d1 execute DB --local --file=tests/sample.sql && astro dev"
+  },
+  "dependencies": {
+    "@astrojs/cloudflare": "13.7.0",
+    "@fontsource-variable/dm-sans": "latest",
+    "@fontsource/instrument-serif": "^5.3.1",
+    "@lucide/astro": "^1.94.0",
+    "astro": "6.4.8"
+  },
+  "devDependencies": {
+    "@astrojs/check": "latest",
+    "@cloudflare/workers-types": "latest",
+    "esbuild": "^0.28.2",
+    "miniflare": "^5.20261216.0",
+    "playwright": "latest",
+    "prettier": "^3.10.3",
+    "prettier-plugin-astro": "^1.1.2",
+    "typescript": "~5.9.3",
+    "vite": "^7.3.8",
+    "wrangler": "4.176.0"
+  }
+}

@@ -1,0 +1,20 @@
+---
+import Layout from "../components/Layout.astro";
+---
+
+<Layout title="Confirm sign-in">
+  <div class="wrap narrow center panel">
+    <h2>Open your library</h2>
+    <p>Confirm your sign-in on this device.</p>
+    <form method="post" action="/api/auth">
+      <input type="hidden" name="token" id="token" />
+      <button class="btn" name="action" value="verify">
+        Confirm sign-in
+      </button>
+    </form>
+  </div>
+  <script is:inline>
+    document.getElementById("token").value = location.hash.slice(1);
+    history.replaceState(null, "", "/verify");
+  </script>
+</Layout>

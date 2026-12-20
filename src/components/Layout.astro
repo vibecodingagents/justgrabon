@@ -1,0 +1,198 @@
+---
+import "@fontsource-variable/dm-sans";
+import "@fontsource/instrument-serif/latin-italic.css";
+import "../style.css";
+import { Heart, UserRound, Menu, X } from "@lucide/astro";
+import { cfg, user } from "../lib/store";
+const {
+  title,
+  description = "Download templates, guides and design assets for your next creative project.",
+  image = "/downloads.webp",
+  index = false,
+  schema,
+} = Astro.props;
+const { admin } = await user(Astro.cookies, Astro.url);
+const ga = /^G-[A-Z0-9]+$/.test(cfg.GA_ID) && index ? cfg.GA_ID : "";
+const canonical = cfg.SITE_URL + Astro.url.pathname;
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title} | JustGrabOn</title>
+    <meta name="description" content={description} />
+    <link rel="icon" href="/icon.svg" />
+    <link rel="canonical" href={canonical} />
+    {!index && <meta name="robots" content="noindex,nofollow" />}
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:type" content="website" />
+    <meta property="og:image" content={cfg.SITE_URL + image} />
+    <meta property="og:url" content={canonical} />
+    <meta name="twitter:card" content="summary_large_image" />
+    {schema && (
+      <script
+        type="application/ld+json"
+        is:inline
+        set:html={JSON.stringify(schema).replace(/</g, "\\u003c")}
+      />
+    )}
+  </head>
+  <body>
+    <header class="wrap">
+      <a href="/" class="brand">
+        <img src="/icon.svg" width="35" height="35" alt="" />
+        JustGrabOn
+      </a>
+      <nav id="nav">
+        <a href="/#shop">Shop</a>
+        <a href="/#how">How it works</a>
+        <a href="/#faq">FAQ</a>
+        {admin && <a href="/admin">Admin</a>}
+      </nav>
+      <div class="actions">
+        <a class="saved" href="/?saved=1#shop" aria-label="Saved products">
+          <Heart size={21} />
+          <i hidden id="count"></i>
+        </a>
+        <a href="/account" class="btn small">
+          <UserRound size={17} />
+          My library
+        </a>
+        <button
+          class="menu"
+          aria-label="Menu"
+          aria-controls="nav"
+          aria-expanded="false"
+        >
+          <Menu />
+          <X />
+        </button>
+      </div>
+    </header>
+    <main>
+      <slot />
+    </main>
+    <footer class="wrap">
+      <a class="brand" href="/">
+        <img src="/icon.svg" alt="" width="28" />
+        JustGrabOn
+      </a>
+      <small>© {new Date().getFullYear()} JustGrabOn · USD</small>
+      <a href={"mailto:" + cfg.SUPPORT_EMAIL}>Contact</a>
+      <a href="/privacy">Privacy</a>
+      <a href="/account">My library</a>
+      {cfg.GA_ID && <button id="reset">Cookie settings</button>}
+    </footer>
+    {ga && (
+      <aside id="consent" data-ga={ga} hidden>
+        Allow Google Analytics to measure store visits and product clicks?{" "}
+        <a href="/privacy">Privacy</a>
+        <button class="pill" id="decline">
+          Decline
+        </button>
+        <button class="btn small" id="accept">
+          Allow
+        </button>
+      </aside>
+    )}
+    <script is:inline>
+      const findEl = (s) => document.querySelector(s);
+      findEl(".menu").onclick = function () {
+        this.setAttribute(
+          "aria-expanded",
+          findEl("#nav").classList.toggle("open"),
+        );
+      };
+      findEl("#nav").onclick = () => {
+        findEl("#nav").classList.remove("open");
+        findEl(".menu").setAttribute("aria-expanded", "false");
+      };
+      let saved = [];
+      try {
+        saved = JSON.parse(localStorage.getItem("saved") || "[]");
+      } catch {}
+      function sync() {
+        const c = findEl("#count");
+        c.hidden = !saved.length;
+        c.textContent = saved.length;
+        document
+          .querySelectorAll("[data-save]")
+          .forEach((b) =>
+            b.setAttribute("aria-pressed", saved.includes(b.dataset.save)),
+          );
+      }
+      sync();
+      document.querySelectorAll("[data-save]").forEach(
+        (b) =>
+          (b.onclick = () => {
+            const id = b.dataset.save;
+            saved = saved.includes(id)
+              ? saved.filter((x) => x !== id)
+              : [...saved, id];
+            try {
+              localStorage.setItem("saved", JSON.stringify(saved));
+            } catch {}
+            sync();
+            window.dispatchEvent(new Event("savedchange"));
+          }),
+      );
+      const consent = findEl("#consent");
+      if (findEl("#reset"))
+        findEl("#reset").onclick = () => {
+          localStorage.removeItem("metrics");
+          location.href = "/";
+        };
+      if (consent) {
+        const g = consent.dataset.ga;
+        function analytics() {
+          const script = document.createElement("script");
+          script.src = "https://www.googletagmanager.com/gtag/js?id=" + g;
+          script.async = true;
+          window.dataLayer = window.dataLayer || [];
+          function track() {
+            dataLayer.push(arguments);
+          }
+          track("js", new Date());
+          track("config", g, {
+            page_location: location.origin + location.pathname,
+          });
+          document.head.append(script);
+          document
+            .querySelectorAll("[data-buy]")
+            .forEach((f) =>
+              f.addEventListener("submit", () =>
+                track("event", "begin_checkout", {
+                  currency: "USD",
+                  value: Number(f.dataset.price),
+                  items: [{ item_id: f.dataset.buy, quantity: 1 }],
+                }),
+              ),
+            );
+          document
+            .querySelectorAll("[data-product]")
+            .forEach((a) =>
+              a.addEventListener("click", () =>
+                track("event", "select_item", {
+                  items: [{ item_id: a.dataset.product }],
+                }),
+              ),
+            );
+        }
+        if (!localStorage.getItem("metrics")) consent.hidden = false;
+        if (localStorage.getItem("metrics") === "yes") analytics();
+        findEl("#accept").onclick = () => {
+          localStorage.setItem("metrics", "yes");
+          consent.hidden = true;
+          analytics();
+        };
+        findEl("#decline").onclick = () => {
+          localStorage.setItem("metrics", "no");
+          consent.hidden = true;
+        };
+      }
+    </script>
+  </body>
+</html>
