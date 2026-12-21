@@ -10,7 +10,7 @@ export const cfg = env as unknown as {
   GA_ID: string;
   ADMIN_EMAIL: string;
   SUPPORT_EMAIL: string;
-  RESEND_API_KEY: string;
+  EMAIL: SendEmail;
   MAIL_FROM: string;
   CREEM_API_KEY: string;
   CREEM_WEBHOOK_SECRET: string;
@@ -53,7 +53,7 @@ export const demo = (url: URL) =>
   import.meta.env.DEV &&
   ["localhost", "127.0.0.1"].includes(url.hostname) &&
   !cfg.CREEM_API_KEY &&
-  !cfg.RESEND_API_KEY;
+  !cfg.CREEM_WEBHOOK_SECRET;
 export const mode = (u: URL) => (demo(u) ? "demo" : cfg.PAYMENT_MODE);
 export const list = (admin = false) =>
   all<Product>(
@@ -87,23 +87,15 @@ export const cookieSettings = (url: URL, seconds: number) => ({
   maxAge: seconds,
   path: "/",
 });
-export async function send(
-  to: string,
-  subject: string,
-  text: string,
-  key: string,
-) {
-  if (!cfg.RESEND_API_KEY) throw Error("Email delivery is not configured");
-  const r = await fetch("https://api.resend.com/emails", {
-    method: "POST",
-    headers: {
-      Authorization: "Bearer " + cfg.RESEND_API_KEY,
-      "Content-Type": "application/json",
-      "Idempotency-Key": key,
-    },
-    body: JSON.stringify({ from: cfg.MAIL_FROM, to: [to], subject, text }),
+export async function send(to: string, subject: string, text: string) {
+  if (!cfg.EMAIL || !cfg.MAIL_FROM)
+    throw Error("Email delivery is not configured");
+  await cfg.EMAIL.send({
+    from: { name: "JustGrabOn", email: cfg.MAIL_FROM },
+    to,
+    subject,
+    text,
   });
-  if (!r.ok) throw Error("Email delivery failed");
 }
 export async function allowed(key: string, limit: number) {
   const k = await hash(key);

@@ -59,9 +59,9 @@ export const POST: APIRoute = async ({ url, cookies, request, redirect }) => {
           cfg.SITE_URL +
           link +
           "\nIf you did not request this, ignore this message.",
-        crypto.randomUUID(),
       );
     } catch {
+      await query("DELETE FROM auth WHERE token=?", await hash(code)).run();
       return back("unavailable");
     }
     return back("sent");

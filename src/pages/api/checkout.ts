@@ -43,7 +43,8 @@ export const POST: APIRoute = async ({ url, cookies, request, redirect }) => {
       !["test", "live"].includes(m) ||
       !cfg.CREEM_API_KEY ||
       !cfg.CREEM_WEBHOOK_SECRET ||
-      !cfg.RESEND_API_KEY ||
+      !cfg.EMAIL ||
+      !cfg.MAIL_FROM ||
       items.some((p) => !p.creem.startsWith("prod_"))
     )
       return fail();

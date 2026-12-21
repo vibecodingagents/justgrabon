@@ -47,14 +47,31 @@ export async function fulfill(event: any, mode: string) {
   ).first<Sale>();
   if (!sale) return 409;
   if (!sale.reason && !sale.sent && mode !== "demo") {
-    // Retrying delivery cannot issue a second purchase. The link requires email verification.
-    await send(
-      sale.email,
-      "Your JustGrabOn order is ready",
-      `Thanks for buying ${sale.title}.\n\nOpen your library to download your purchase. Sign in with this email address.\n${cfg.SITE_URL}/account\n\nOrder ${sale.id}\nNeed help? ${cfg.SUPPORT_EMAIL}`,
-      "receipt-" + sale.id,
-    );
-    await query("UPDATE orders SET sent=1 WHERE id=?", sale.id).run();
+    // Serialize concurrent Creem retries. The lease expires if a Worker stops mid-send.
+    const key = "receipt:" + sale.id;
+    const lock = await query(
+      `INSERT INTO throttle(key,expires) SELECT ?,unixepoch()+300
+       WHERE EXISTS (SELECT 1 FROM sales WHERE id=? AND sent=0 AND reason IS NULL)
+       ON CONFLICT(key) DO UPDATE SET expires=excluded.expires
+       WHERE throttle.expires<=unixepoch() RETURNING expires`,
+      key,
+      sale.id,
+    ).first<number>("expires");
+    if (!lock) return 200;
+    try {
+      await send(
+        sale.email,
+        "Your JustGrabOn order is ready",
+        `Thanks for buying ${sale.title}.\n\nOpen your library to download your purchase. Sign in with this email address.\n${cfg.SITE_URL}/account\n\nOrder ${sale.id}\nNeed help? ${cfg.SUPPORT_EMAIL}`,
+      );
+      await query("UPDATE orders SET sent=1 WHERE id=?", sale.id).run();
+    } finally {
+      await query(
+        "DELETE FROM throttle WHERE key=? AND expires=?",
+        key,
+        lock,
+      ).run();
+    }
   }
   return 200;
 }

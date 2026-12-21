@@ -11,8 +11,8 @@ flowchart TD
   Astro --> R2[(Private R2 bucket)]
   Astro --> Creem[Creem hosted checkout]
   Creem -->|Signed webhook| Astro
-  Astro --> Resend[Resend]
-  Resend -->|Order and sign-in links| Visitor
+  Astro --> Email[Cloudflare Email Sending]
+  Email -->|Order and sign-in links| Visitor
   Visitor -->|Opt-in metrics| GA[Google Analytics 4]
 ```
 

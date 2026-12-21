@@ -15,45 +15,77 @@ test("compiled Worker with real local D1 and R2 handles webhooks and revokes acc
     external: ["node:*", "cloudflare:*"],
   });
   let checkoutBody;
-  let emailBody = "";
+  const emails = [];
+  let failDelivery = false;
+  const sender = "orders@justgrabon.com";
   const origin = "https://shop.example.test";
   const mf = new Miniflare(
     convertV4MiniflareOptions({
       cf: false,
-      modules: true,
-      script: outputFiles[0].text,
-      compatibilityDate: "2026-08-01",
-      compatibilityFlags: ["nodejs_compat"],
-      d1Databases: ["DB"],
-      r2Buckets: ["FILES"],
-      bindings: {
-        SITE_URL: origin,
-        RELEASE_SHA: "test-revision",
-        PAYMENT_MODE: "test",
-        CREEM_WEBHOOK_SECRET: "fixture",
-        RESEND_API_KEY: "fixture",
-        CREEM_API_KEY: "fixture",
-        CREEM_CART_PRODUCT_ID: "prod_cart",
-      },
-      outboundService: async (req) => {
-        const host = new URL(req.url).hostname;
-        if (host === "api.resend.com") {
-          emailBody = (await req.json()).text;
-          return Response.json({ id: "msg" });
-        }
-        if (host === "test-api.creem.io") {
-          checkoutBody = await req.json();
-          return Response.json({
-            checkout_url: "https://checkout.creem.io/example",
-          });
-        }
-        throw Error("Unexpected outbound request");
-      },
+      workers: [
+        {
+          name: "store",
+          serviceBindings: { EMAIL: "outbox" },
+          modules: true,
+          script: outputFiles[0].text,
+          compatibilityDate: "2026-08-01",
+          compatibilityFlags: ["nodejs_compat"],
+          d1Databases: ["DB"],
+          r2Buckets: ["FILES"],
+          bindings: {
+            SITE_URL: origin,
+            RELEASE_SHA: "test-revision",
+            PAYMENT_MODE: "test",
+            CREEM_WEBHOOK_SECRET: "fixture",
+            MAIL_FROM: sender,
+            SUPPORT_EMAIL: "support@justgrabon.com",
+            CREEM_API_KEY: "fixture",
+            CREEM_CART_PRODUCT_ID: "prod_cart",
+          },
+          outboundService: async (req) => {
+            const host = new URL(req.url).hostname;
+            if (host === "test-api.creem.io") {
+              checkoutBody = await req.json();
+              return Response.json({
+                checkout_url: "https://checkout.creem.io/example",
+              });
+            }
+            throw Error("Unexpected outbound request");
+          },
+        },
+        {
+          // Validate real binding calls locally and capture only simulated messages.
+          name: "outbox",
+          modules: true,
+          compatibilityDate: "2026-08-01",
+          email: {
+            send_email: [
+              { name: "SIMULATOR", allowed_sender_addresses: [sender] },
+            ],
+          },
+          serviceBindings: {
+            CAPTURE: async (req) => {
+              if (failDelivery) return new Response(null, { status: 503 });
+              emails.push(await req.json());
+              return new Response(null);
+            },
+          },
+          script: `import { WorkerEntrypoint } from "cloudflare:workers";
+       export default class extends WorkerEntrypoint {
+         async send(message) {
+           const result = await this.env.SIMULATOR.send(message);
+           const capture = await this.env.CAPTURE.fetch("https://outbox.test/", {method:"POST", body:JSON.stringify(message)});
+           if (!capture.ok) throw Error("Simulated email failure");
+           return result;
+         }
+       }`,
+        },
+      ],
     }),
   );
   try {
-    const db = await mf.getD1Database("DB");
-    const bucket = await mf.getR2Bucket("FILES");
+    const db = await mf.getD1Database("DB", "store");
+    const bucket = await mf.getR2Bucket("FILES", "store");
     await db.batch(
       (
         readFileSync("migrations/0001_store.sql", "utf8") +
@@ -177,7 +209,11 @@ test("compiled Worker with real local D1 and R2 handles webhooks and revokes acc
       await db.prepare("SELECT count(*) n FROM customers").first("n"),
       0,
     );
-    const token = emailBody.split("#")[1].split("\n")[0];
+    assert.equal(emails.length, 1);
+    assert.deepEqual(emails[0].from, { name: "JustGrabOn", email: sender });
+    assert.equal(emails[0].to, email);
+    assert.match(emails[0].subject, /Confirm/);
+    const token = emails.at(-1).text.split("#")[1].split("\n")[0];
     const verified = await auth({ action: "verify", token });
     assert.equal(verified.headers.get("location"), "/account");
     assert.match(verified.headers.get("set-cookie"), /HttpOnly/i);
@@ -195,7 +231,7 @@ test("compiled Worker with real local D1 and R2 handles webhooks and revokes acc
     await auth({ action: "signup", email, name: "Other" });
     await auth({
       action: "verify",
-      token: emailBody.split("#")[1].split("\n")[0],
+      token: emails.at(-1).text.split("#")[1].split("\n")[0],
     });
     assert.equal(
       await db
@@ -204,6 +240,24 @@ test("compiled Worker with real local D1 and R2 handles webhooks and revokes acc
         .first("display_name"),
       "River",
     );
+    failDelivery = true;
+    assert.equal(
+      (await auth({ action: "request", email })).headers.get("location"),
+      "/login?message=unavailable",
+    );
+    assert.equal(
+      await db
+        .prepare("SELECT count(*) n FROM auth WHERE purpose='login'")
+        .first("n"),
+      0,
+    );
+    failDelivery = false;
+    assert.equal(
+      (await auth({ action: "request", email })).headers.get("location"),
+      "/login?message=sent",
+    );
+    assert.match(emails.at(-1).subject, /Sign in/);
+    assert.ok(emails.at(-1).text.includes(origin + "/verify#"));
     const create = async () => {
       const response = await get("/api/checkout", {
         method: "POST",
@@ -255,6 +309,26 @@ test("compiled Worker with real local D1 and R2 handles webhooks and revokes acc
       },
     };
     assert.equal(await hook("checkout.completed", c, "wrong"), 401);
+    const before = emails.length;
+    failDelivery = true;
+    assert.equal(await hook("checkout.completed", c), 503);
+    assert.equal(
+      await db
+        .prepare("SELECT sent FROM orders WHERE id='ord_1'")
+        .first("sent"),
+      0,
+    );
+    failDelivery = false;
+    assert.deepEqual(
+      await Promise.all([
+        hook("checkout.completed", c),
+        hook("checkout.completed", c),
+      ]),
+      [200, 200],
+    );
+    assert.equal(emails.length, before + 1);
+    assert.equal(emails.at(-1).to, c.customer.email);
+    assert.ok(emails.at(-1).text.includes(origin + "/account"));
     assert.equal(await hook("checkout.completed", c), 200);
     assert.equal(await hook("checkout.completed", c), 200);
     assert.equal(
@@ -263,6 +337,7 @@ test("compiled Worker with real local D1 and R2 handles webhooks and revokes acc
         .first("n"),
       1,
     );
+    assert.equal(emails.length, before + 1);
     assert.equal(await (await download()).text(), "test content");
     assert.equal(
       await hook("refund.created", {
@@ -346,8 +421,8 @@ test("compiled Worker with real local D1 and R2 handles webhooks and revokes acc
         .first("n"),
       1,
     );
-    assert.match(emailBody, /Creator Dashboard/);
-    assert.match(emailBody, /Brand Identity Kit/);
+    assert.match(emails.at(-1).text, /Creator Dashboard/);
+    assert.match(emails.at(-1).text, /Brand Identity Kit/);
     assert.equal(await (await file("creator-hub")).text(), "test content");
     assert.equal(await (await file("brand-kit")).text(), "second item");
     assert.equal((await file("budget")).status, 403);

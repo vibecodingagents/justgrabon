@@ -13,12 +13,15 @@
     },
   ],
   "r2_buckets": [{ "binding": "FILES", "bucket_name": "justgrabon-files" }],
+  "send_email": [
+    { "name": "EMAIL", "allowed_sender_addresses": ["orders@justgrabon.com"] }
+  ],
   "vars": {
     "SITE_URL": "https://justgrabon.com",
     "PAYMENT_MODE": "test",
     "CREEM_CART_PRODUCT_ID": "",
     "GA_ID": "",
     "SUPPORT_EMAIL": "support@justgrabon.com",
-    "MAIL_FROM": "JustGrabOn <orders@justgrabon.com>",
+    "MAIL_FROM": "orders@justgrabon.com",
   },
 }
