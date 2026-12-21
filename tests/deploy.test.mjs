@@ -112,3 +112,22 @@ test("refuse another Worker on the domain and fail on a stale revision", async (
   ]);
   await assert.rejects(f.run(), /did not confirm/);
 });
+
+test("trim pasted secrets for the API and Wrangler without disclosing invalid IDs", async () => {
+  const f = fixture();
+  f.env.CLOUDFLARE_ACCOUNT_ID = "invalid-private-value";
+  await assert.rejects(f.run(), (error) => {
+    assert.match(error.message, /Copy account ID/);
+    assert.ok(!error.message.includes(f.env.CLOUDFLARE_ACCOUNT_ID));
+    return true;
+  });
+  assert.equal(f.calls.length, 0);
+  const account = "c".repeat(32);
+  f.env.CLOUDFLARE_ACCOUNT_ID = " " + account + "\r\n";
+  f.env.CLOUDFLARE_API_TOKEN = " fixture\n";
+  f.results.push(f.db, {}, f.env.GITHUB_SHA);
+  await f.run();
+  assert.equal(f.calls[0][1], "/d1/database/justgrabon");
+  assert.equal(f.env.CLOUDFLARE_ACCOUNT_ID, account);
+  assert.equal(f.env.CLOUDFLARE_API_TOKEN, "fixture");
+});

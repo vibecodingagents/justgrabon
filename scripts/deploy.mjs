@@ -16,9 +16,13 @@ export async function release(env, config, { request, run, save, wait }) {
       "Add these GitHub Actions secrets, then re-run the job: " +
         missing.join(", "),
     );
+  // Wrangler inherits this same environment for migrations and publication.
+  for (const key of required) env[key] = env[key].trim();
   const account = env.CLOUDFLARE_ACCOUNT_ID;
   if (!/^[a-f0-9]{32}$/i.test(account))
-    throw Error("Check CLOUDFLARE_ACCOUNT_ID.");
+    throw Error(
+      "CLOUDFLARE_ACCOUNT_ID must be the 32-character hexadecimal account ID. In Cloudflare, use Ctrl+K (or Cmd+K) and select Copy account ID. Update the GitHub Actions repository secret and re-run.",
+    );
   if (!/^[a-f0-9]{40}$/.test(env.GITHUB_SHA))
     throw Error("Missing release revision.");
   const database = config.d1_databases?.find((d) => d.binding === "DB");
