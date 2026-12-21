@@ -1,0 +1,53 @@
+name: Deploy JustGrabOn
+
+on:
+  push:
+    branches: [codex/astro-storefront]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: justgrabon-production
+  cancel-in-progress: false
+
+env:
+  ASTRO_TELEMETRY_DISABLED: "1"
+  WRANGLER_SEND_METRICS: "false"
+
+jobs:
+  release:
+    if: github.repository == 'vibecodingagents/justgrabon' && github.ref == 'refs/heads/codex/astro-storefront'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: "24"
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+      - name: Test storefront, accounts, cart and admin using local data
+        run: |
+          npx --no-install playwright install --with-deps chromium
+          bash scripts/browser-check.sh
+      - run: npm run build
+      - run: npm test
+      - name: Check Worker package
+        run: ./node_modules/.bin/wrangler deploy --dry-run --config dist/server/wrangler.json
+      - name: Refuse outdated releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          head_sha=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$GITHUB_REF_NAME" --jq .object.sha)
+          test "$head_sha" = "$GITHUB_SHA" || { echo "::error::A newer commit is on the release branch."; exit 1; }
+      - name: Migrate D1, deploy Worker and verify justgrabon.com
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          R2_ALREADY_PROVISIONED: ${{ secrets.R2_ALREADY_PROVISIONED }}
+        run: node scripts/deploy.mjs

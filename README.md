@@ -2,6 +2,16 @@
 
 Astro digital download shop for Cloudflare Workers, D1, private R2, Creem and Resend. See [architecture](ARCHITECTURE.md) for the data model, access rules and payment flow.
 
+## Deploy from GitHub
+
+Pushes to `codex/astro-storefront` on `vibecodingagents/justgrabon` run the Deploy JustGrabOn workflow. Only trusted maintainers should be able to push to the release branch. Tests use local D1 and R2. The workflow checks the branch head before it deploys. It never seeds remote sample products.
+
+1. In Cloudflare, create the `justgrabon` Worker if missing and activate R2. Use the Cloudflare account that owns `justgrabon.com`.
+2. In Account settings → Access management → Account API tokens, create a dedicated token. Grant Editor on the specific Worker, D1 Edit for database setup and migrations, and Workers R2 Storage Edit to provision the private bucket. Grant Workers Routes Write only on `justgrabon.com` for initial domain attachment or attach the domain in the dashboard. Avoid overriding an existing website. Check any existing database and bucket with the names below belong to this store.
+3. Save `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` as GitHub Actions repository secrets. Once the private bucket exists, optionally set the Actions secret `R2_ALREADY_PROVISIONED` to `true` and remove R2 storage permissions from the token.
+4. Push to the release branch or rerun the latest failed push under Actions. The release resolves or creates D1 `justgrabon` and R2 `justgrabon-files`, writes the D1 ID into the generated Worker config, applies pending migrations, and deploys. It checks that `/api/health` on the custom domain reports the deployed revision. If verification fails, check Worker logs, domain ownership and certificate status before retrying. Database migrations are not undone by a Worker rollback.
+5. For customer sign-in set Worker secrets `ADMIN_EMAIL` and `RESEND_API_KEY` and verify the sender domain. Keep payment credentials in the Worker. The checked-in configuration uses test mode. Complete the payment steps below before selling. The store uses one-time email links and has no ChatGPT login dependency.
+
 ## 1. Run the shop locally
 
 Use Node.js 24 with npm. Run these commands from the project root.
@@ -41,7 +51,7 @@ npx wrangler d1 create justgrabon
 npx wrangler r2 bucket create justgrabon-files
 ```
 
-Replace the zero database ID in wrangler.jsonc with the returned D1 ID. Set SITE_URL to the HTTPS origin without a trailing slash. Configure a monitored SUPPORT_EMAIL and a MAIL_FROM address on a domain verified in Resend. Keep PAYMENT_MODE set to test for staging. The Astro adapter may also provision a SESSION KV binding. This app stores its own sign-in sessions in D1.
+Replace the zero database ID in wrangler.jsonc with the returned D1 ID. Set SITE_URL to the HTTPS origin without a trailing slash. Configure a monitored SUPPORT_EMAIL and a MAIL_FROM address on a domain verified in Resend. Keep PAYMENT_MODE set to test for staging. This app stores sign-in sessions in D1 and disables unused Astro session storage.
 
 ```sh
 npx wrangler d1 migrations apply DB --remote
