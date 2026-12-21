@@ -118,6 +118,7 @@ const edit = Astro.url.searchParams.get("edit"),
           <h3>{item.title}</h3>
           <small>
             {money(item.price)} · {item.published ? "Published" : "Draft"}
+            {item.is_sample === 1 && " · Sample"}
           </small>
         </div>
         <a class="pill" href={"/admin?edit=" + item.slug + "#editor"}>
@@ -138,6 +139,16 @@ const edit = Astro.url.searchParams.get("edit"),
           Set up a one-time USD product in Creem with the same price. Previous
           buyers receive the latest uploaded file.
         </p>
+        {p?.is_sample === 1 && (
+          <div class="notice">
+            This is a sample. To sell it, add the private file and matching
+            Creem product ID, then select the option below.
+            <label>
+              <input name="convert" type="checkbox" value="yes" /> Convert this
+              sample to a purchasable product
+            </label>
+          </div>
+        )}
         <input type="hidden" name="original" value={p?.slug || ""} />
         <div class="cols">
           <label>

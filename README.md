@@ -4,7 +4,7 @@ Astro digital download shop for Cloudflare Workers, D1, private R2, Creem and Re
 
 ## Deploy from GitHub
 
-Pushes to `codex/astro-storefront` on `vibecodingagents/justgrabon` run the Deploy JustGrabOn workflow. Only trusted maintainers should be able to push to the release branch. Tests use local D1 and R2. The workflow checks the branch head before it deploys. It never seeds remote sample products.
+Pushes to `codex/astro-storefront` on `vibecodingagents/justgrabon` run the Deploy JustGrabOn workflow. Only trusted maintainers should be able to push to the release branch. Tests use local D1 and R2. The workflow checks the branch head before it deploys. Migration `0004_catalog_previews.sql` adds six public preview listings with no payment or file credentials. They stay blocked at checkout until an admin explicitly converts them with a valid Creem ID and a private file. Clearing Published hides a preview. Demo purchases remain local to testing.
 
 1. In Cloudflare, create the `justgrabon` Worker if missing and activate R2. Use the Cloudflare account that owns `justgrabon.com`.
 2. In Account settings → Access management → Account API tokens, create a dedicated token. Grant Editor on the specific Worker, D1 Edit for database setup and migrations, and Workers R2 Storage Edit to provision the private bucket. Grant Workers Routes Write only on `justgrabon.com` for initial domain attachment or attach the domain in the dashboard. Avoid overriding an existing website. Check any existing database and bucket with the names below belong to this store.
@@ -67,7 +67,7 @@ Provide values at the prompts in the configured Cloudflare account. Use a single
 
 ## 4. Connect products and delivery
 
-- Apply the D1 migrations through `0003_cart.sql` before deploying the updated Worker. Existing single-product receipts continue to work.
+- Apply the D1 migrations through `0004_catalog_previews.sql` before deploying the updated Worker. Existing single-product receipts continue to work.
 - For multi-item checkout, create one additional, reusable one-time USD product in Creem, e.g. “JustGrabOn digital downloads”. Set `CREEM_CART_PRODUCT_ID` in `wrangler.jsonc` to its ID for the current test or live environment. Confirm that the product's tax category fits the catalog. Keep individual Creem IDs for single-item orders. If the cart product is missing, multi-item checkout stops and preserves the cart.
 - In staging, add two products at different prices. Confirm Creem accepts the custom price in cents, shows the combined subtotal and returns that amount in the webhook. Verify that both files download separately, the email lists both titles, sales count one order and a refund removes access to both files. Local tests simulate Creem and Resend.
 - Register the store origin followed by /api/webhook in Creem for checkout.completed, refund.created and dispute.created. Keep this path reachable by Creem. Save the endpoint signing secret using the command above.

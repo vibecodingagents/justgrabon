@@ -36,6 +36,9 @@ export const POST: APIRoute = async ({ request, cookies, url, redirect }) => {
   ).first<Product>();
   if ((prev?.slug || "") !== field("original"))
     return error("Slug already used or changed.");
+  const converting = !!prev?.is_sample && field("convert") === "yes";
+  const sample = prev?.is_sample && !converting ? 1 : 0;
+  const requireDelivery = converting || (published && !sample);
   const fields = [
     "title",
     "category",
@@ -56,7 +59,7 @@ export const POST: APIRoute = async ({ request, cookies, url, redirect }) => {
   )
     return error("That Creem ID is already used.");
   if (
-    published &&
+    requireDelivery &&
     !/^prod_[A-Za-z0-9_-]+$/.test(creem) &&
     !(demo(url) && creem.startsWith("demo_"))
   )
@@ -89,11 +92,11 @@ export const POST: APIRoute = async ({ request, cookies, url, redirect }) => {
       (upload.name.match(/\.[a-zA-Z\d]{1,12}$/)?.[0] || ".bin");
     await cfg.FILES.put(file, await upload.arrayBuffer());
   }
-  if (published && (!cover || !file))
+  if ((requireDelivery && (!cover || !file)) || (published && !cover))
     return error("Add a file and cover before publishing.");
   await query(
-    `INSERT INTO products(slug,title,category,format,description,contents,alt,price,cover,creem,file,published) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
- ON CONFLICT(slug) DO UPDATE SET title=excluded.title,category=excluded.category,format=excluded.format,description=excluded.description,contents=excluded.contents,alt=excluded.alt,price=excluded.price,cover=excluded.cover,creem=excluded.creem,file=excluded.file,published=excluded.published`,
+    `INSERT INTO products(slug,title,category,format,description,contents,alt,price,cover,creem,file,published,is_sample) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)
+ ON CONFLICT(slug) DO UPDATE SET title=excluded.title,category=excluded.category,format=excluded.format,description=excluded.description,contents=excluded.contents,alt=excluded.alt,price=excluded.price,cover=excluded.cover,creem=excluded.creem,file=excluded.file,published=excluded.published,is_sample=excluded.is_sample`,
     slug,
     ...fields,
     price,
@@ -101,6 +104,7 @@ export const POST: APIRoute = async ({ request, cookies, url, redirect }) => {
     creem || null,
     file,
     published,
+    sample,
   ).run();
   return redirect("/admin?saved=1", 303);
 };

@@ -58,12 +58,85 @@ test("compiled Worker with real local D1 and R2 handles webhooks and revokes acc
       (
         readFileSync("migrations/0001_store.sql", "utf8") +
         readFileSync("migrations/0002_signup.sql", "utf8") +
-        readFileSync("migrations/0003_cart.sql", "utf8")
+        readFileSync("migrations/0003_cart.sql", "utf8") +
+        readFileSync("migrations/0004_catalog_previews.sql", "utf8")
       )
         .split(";")
         .filter((x) => x.trim())
         .map((sql) => db.prepare(sql)),
     );
+    const get = (path, options = {}) =>
+      mf.dispatchFetch(origin + path, { redirect: "manual", ...options });
+    const previews = await db
+      .prepare(
+        "SELECT slug, price FROM products WHERE is_sample=1 AND published=1 AND file IS NULL AND creem IS NULL",
+      )
+      .all();
+    assert.equal(previews.results.length, 6);
+    const catalog = await (await get("/")).text();
+    assert.equal(catalog.match(/class="sample-badge"/g)?.length, 6);
+    assert.doesNotMatch(catalog, /action="\/api\/cart"/);
+    assert.doesNotMatch(
+      await (await get("/sitemap.xml")).text(),
+      /\/products\//,
+    );
+    const submit = (path, params, cookie = "") =>
+      get(path, {
+        method: "POST",
+        headers: {
+          Origin: origin,
+          "Content-Type": "application/x-www-form-urlencoded",
+          Accept: "application/json",
+          cookie,
+        },
+        body: new URLSearchParams(params).toString(),
+      });
+    for (const { slug, price } of previews.results) {
+      const page = await get("/products/" + slug);
+      assert.equal(page.status, 200);
+      const html = await page.text();
+      assert.match(html, /Sample product/);
+      assert.doesNotMatch(
+        html,
+        /action="\/api\/(cart|checkout)"|schema.org\/InStock/,
+      );
+      assert.equal(
+        (await submit("/api/cart", { action: "add", slug })).status,
+        409,
+      );
+      assert.equal(
+        (await submit("/api/checkout", { slug })).headers.get("location"),
+        "/thanks?unavailable=1",
+      );
+      assert.equal(
+        (
+          await submit(
+            "/api/checkout",
+            { source: "cart", snapshot: slug + ":" + price },
+            "jgo_cart=" + slug,
+          )
+        ).headers.get("location"),
+        "/cart?notice=changed",
+      );
+    }
+    // Even a prepared sample with working credentials must not be purchasable.
+    await db
+      .prepare(
+        "UPDATE products SET creem='prod_ready',file='products/ready.pdf' WHERE slug='budget'",
+      )
+      .run();
+    await bucket.put("products/ready.pdf", "test file");
+    assert.equal(
+      (await submit("/api/checkout", { slug: "budget" })).headers.get(
+        "location",
+      ),
+      "/thanks?unavailable=1",
+    );
+    assert.equal(
+      await db.prepare("SELECT COUNT(*) n FROM intents").first("n"),
+      0,
+    );
+    assert.equal(checkoutBody, undefined);
     await db.prepare(readFileSync("tests/sample.sql", "utf8")).run();
     await db
       .prepare(
@@ -71,8 +144,6 @@ test("compiled Worker with real local D1 and R2 handles webhooks and revokes acc
       )
       .run();
     await bucket.put("products/book.pdf", "test content");
-    const get = (path, options = {}) =>
-      mf.dispatchFetch(origin + path, { redirect: "manual", ...options });
     const auth = (data) =>
       get("/api/auth", {
         method: "POST",

@@ -892,3 +892,47 @@ th {
     padding: 9px;
   }
 }
+
+.sample-caption {
+  color: var(--muted);
+  font-size: 14px;
+  margin: -8px 0 22px;
+}
+.sample-badge {
+  position: absolute;
+  z-index: 1;
+  top: 12px;
+  left: 12px;
+  background: white;
+  color: #483296;
+  padding: 4px 11px;
+  box-shadow: 0 2px 8px #17132d14;
+  font-size: 12px;
+  font-weight: 700;
+  border-radius: 20px;
+}
+.preview-grid strong {
+  white-space: nowrap;
+}
+.sample-info {
+  margin-top: 24px;
+  background: #f5f3ff;
+  padding: 20px;
+  border-radius: 16px;
+}
+.sample-info .back {
+  margin: 0;
+}
+@media (min-width: 801px) {
+  .preview-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 520px) {
+  .sample-badge {
+    top: 8px;
+    left: 8px;
+    padding: 3px 8px;
+    font-size: 11px;
+  }
+}

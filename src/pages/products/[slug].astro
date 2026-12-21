@@ -29,8 +29,8 @@ const schema = {
   title={p.title}
   description={p.description}
   image={p.cover}
-  index
-  schema={schema}
+  index={!p.is_sample}
+  schema={p.is_sample ? undefined : schema}
 >
   <div class="wrap page">
     <a class="back" href="/#shop">
@@ -61,28 +61,44 @@ const schema = {
               <li>{line}</li>
             ))}
         </ul>
-        <AddToCart product={p} />
-        <form
-          action="/api/checkout"
-          method="POST"
-          data-buy={p.slug}
-          data-price={p.price / 100}
-        >
-          <input type="hidden" name="slug" value={p.slug} />
-          <button class="btn wide purple">
-            {preview ? "Try sample checkout" : "Buy now"} · {money(p.price)} USD
-          </button>
-        </form>
-        {preview ? (
-          <p>Preview only. No charge. You’ll receive a sample file.</p>
+        {p.is_sample ? (
+          <div class="sample-info">
+            <strong>Sample product</strong>
+            <p>
+              This preview is for browsing only. Purchases and downloads are
+              unavailable.
+            </p>
+            <a href="/#shop" class="back">
+              Explore more products
+            </a>
+          </div>
         ) : (
-          <p>
-            <ShieldCheck size={16} /> Secure checkout with Creem
-          </p>
+          <>
+            <AddToCart product={p} />
+            <form
+              action="/api/checkout"
+              method="POST"
+              data-buy={p.slug}
+              data-price={p.price / 100}
+            >
+              <input type="hidden" name="slug" value={p.slug} />
+              <button class="btn wide purple">
+                {preview ? "Try sample checkout" : "Buy now"} · {money(p.price)}{" "}
+                USD
+              </button>
+            </form>
+            {preview ? (
+              <p>Preview only. No charge. You’ll receive a sample file.</p>
+            ) : (
+              <p>
+                <ShieldCheck size={16} /> Secure checkout with Creem
+              </p>
+            )}
+            <div class="row">
+              <Download size={17} /> Download after payment confirmation
+            </div>
+          </>
         )}
-        <div class="row">
-          <Download size={17} /> Download after payment confirmation
-        </div>
       </div>
     </div>
   </div>

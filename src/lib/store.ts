@@ -33,6 +33,7 @@ export type Product = {
   creem: string;
   file: string;
   published: number;
+  is_sample: number;
 };
 export type Sale = Product & {
   id: string;

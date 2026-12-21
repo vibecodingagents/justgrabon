@@ -24,7 +24,7 @@ export function setCart(cookies: AstroCookies, url: URL, slugs: string[]) {
 export async function getItems(slugs: string[]) {
   if (!slugs.length) return [];
   const rows = await all<Product>(
-    "SELECT * FROM products WHERE published=1 AND slug IN (" +
+    "SELECT * FROM products WHERE published=1 AND is_sample=0 AND slug IN (" +
       slugs.map(() => "?").join(",") +
       ")",
     ...slugs,

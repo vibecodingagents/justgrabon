@@ -22,6 +22,7 @@ import {
 } from "@lucide/astro";
 import { list, money, copy, cfg } from "../lib/store";
 const [products, hero] = await Promise.all([list(), copy()]);
+const showcasing = products.length > 0 && products.every((p) => p.is_sample);
 const categories = [
   "All products",
   ...new Set(products.map((p) => p.category)),
@@ -34,6 +35,14 @@ const icons: Record<string, typeof LayoutGrid> = {
   Spreadsheets: Table2,
 };
 const faqs = [
+  ...(showcasing
+    ? [
+        [
+          "Can I buy the samples?",
+          "These listings are previews only. Save your favorites with the heart icon. When a product is ready you’ll see purchase options on its page.",
+        ],
+      ]
+    : []),
   [
     "Where do I find my downloads?",
     "After payment is confirmed, download on the confirmation page or open My library using your checkout email. We also send a link to your library.",
@@ -69,14 +78,20 @@ const faqs = [
       <div class="heroCopy">
         <div class="eyebrow">
           <Zap fill="currentColor" size={15} />
-          Instant digital downloads
+          {showcasing
+            ? "Digital collection preview"
+            : "Instant digital downloads"}
         </div>
         <h1>
           {hero?.headline}
           <br />
           <em>{hero?.accent}</em>
         </h1>
-        <p>{hero?.intro}</p>
+        <p>
+          {showcasing
+            ? "Explore our sample collection of templates, guides and design tools. Save your favorites while we prepare for launch."
+            : hero?.intro}
+        </p>
         <a href="#shop" class="btn purple">
           Explore products <ArrowDown size={18} />
         </a>
@@ -147,7 +162,12 @@ const faqs = [
           );
         })}
       </div>
-      <div class="grid" id="grid">
+      {showcasing && (
+        <p class="sample-caption">
+          Sample products · Prices in USD · Purchases coming soon
+        </p>
+      )}
+      <div id="grid" class:list={["grid", { "preview-grid": showcasing }]}>
         {products.map((p, i) => (
           <article
             class="card"
@@ -169,6 +189,7 @@ const faqs = [
               .toLowerCase()}
           >
             <a data-product={p.slug} href={"/products/" + p.slug}>
+              {p.is_sample === 1 && <span class="sample-badge">Sample</span>}
               <div class="cover">
                 <img
                   src={p.cover}
@@ -183,13 +204,16 @@ const faqs = [
               </div>
               <div class="row">
                 <h3>{p.title}</h3>
-                <strong>{money(p.price)}</strong>
+                <strong>
+                  {money(p.price)}
+                  {p.is_sample === 1 && " USD"}
+                </strong>
               </div>
             </a>
             <button data-save={p.slug} aria-label={"Save " + p.title}>
               <Heart size={18} />
             </button>
-            <AddToCart product={p} />
+            {!p.is_sample && <AddToCart product={p} />}
           </article>
         ))}
       </div>
@@ -208,7 +232,7 @@ const faqs = [
       </div>
     </section>
     <section id="how">
-      <h2>How it works</h2>
+      <h2>{showcasing ? "How it will work at launch" : "How it works"}</h2>
       <div class="steps">
         {[
           [
