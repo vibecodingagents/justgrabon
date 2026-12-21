@@ -40,10 +40,12 @@ export async function release(env, config, { request, run, save, wait }) {
 
   async function api(
     path,
-    { method = "GET", data, allowMissing = false } = {},
+    { method = "GET", data, allowMissing = false, zoneApi = false } = {},
   ) {
     const response = await request(
-      "https://api.cloudflare.com/client/v4/accounts/" + account + path,
+      "https://api.cloudflare.com/client/v4" +
+        (zoneApi ? "" : "/accounts/" + account) +
+        path,
       {
         method,
         redirect: "error",
@@ -60,11 +62,63 @@ export async function release(env, config, { request, run, save, wait }) {
       return null;
     if (!response.ok || !json?.success || json.result == null) {
       const code = Number(json?.errors?.[0]?.code);
-      throw Error(
-        `Cloudflare ${method} ${path} failed (HTTP ${response.status}${code ? ", code " + code : ""}). Check permissions and resource configuration.`,
+      const endpoint = path
+        .split("?")[0]
+        .replace(/^\/zones\/[0-9a-f]{32}/i, "/zones/[zone]");
+      throw Object.assign(
+        new Error(
+          `Cloudflare ${method} ${endpoint} failed (HTTP ${response.status}${code ? ", code " + code : ""}). Check permissions and resource configuration.`,
+        ),
+        { code, status: response.status },
       );
     }
     return json.result;
+  }
+
+  // An apex Worker route uses the existing proxied DNS record unchanged.
+  async function routeExistingDomain() {
+    const zones = await api(
+      "/zones?name=" + domain + "&account.id=" + account,
+      { zoneApi: true },
+    );
+    const zone = zones.find(
+      (z) =>
+        z.name === domain && z.account?.id === account && z.status === "active",
+    );
+    if (!zone || !/^[a-f0-9]{32}$/i.test(zone.id))
+      throw Error("No matching active Cloudflare zone.");
+    const endpoint = "/zones/" + zone.id + "/workers/routes";
+    const routes = await api(endpoint, { zoneApi: true });
+    const pattern = domain + "/*";
+    for (const route of routes) {
+      if (route.pattern === pattern && route.script === worker) return;
+      const host = route.pattern
+        .replace(/^https?:\/\//i, "")
+        .split("/")[0]
+        .toLowerCase();
+      if (
+        host === domain ||
+        (host.startsWith("*") && domain.endsWith(host.slice(1)))
+      )
+        throw Error(
+          "An existing route already covers the storefront. No route changed.",
+        );
+    }
+    // Only take over the confirmed empty, proxied apex, never a working website.
+    const home = await request("https://" + domain + "/", {
+      redirect: "manual",
+      signal: AbortSignal.timeout(10000),
+    });
+    if (home.status !== 404 || !home.headers.has("cf-ray"))
+      throw Error(
+        "Apex is not the expected proxied 404. Review the existing site before routing.",
+      );
+    await api(endpoint, {
+      zoneApi: true,
+      method: "POST",
+      data: { pattern, script: worker },
+    });
+    console.log("Added justgrabon.com/* without replacing DNS.");
   }
 
   // Only create resources after an explicit not-found response.
@@ -121,16 +175,21 @@ export async function release(env, config, { request, run, save, wait }) {
       "Check the existing custom domain in Cloudflare. No DNS override attempted.",
     );
   if (!current) {
-    await api("/workers/domains", {
-      method: "PUT",
-      data: {
-        hostname: domain,
-        service: worker,
-        environment: "production",
-        override_existing_origin: false,
-        override_existing_dns_record: false,
-      },
-    });
+    try {
+      await api("/workers/domains", {
+        method: "PUT",
+        data: {
+          hostname: domain,
+          service: worker,
+          environment: "production",
+          override_existing_origin: false,
+          override_existing_dns_record: false,
+        },
+      });
+    } catch (error) {
+      if (error.status !== 409 || error.code !== 100117) throw error;
+      await routeExistingDomain();
+    }
   }
   for (let i = 0; i < 24; i++) {
     await wait(5000);

@@ -31,6 +31,7 @@ function fixture() {
       const u = new URL(url);
       if (u.hostname === "justgrabon.com") {
         assert.equal(options.headers, undefined);
+        if (u.pathname === "/") return results.shift();
         assert.equal(u.pathname, "/api/health");
         return Response.json({ revision: results.shift() });
       }
@@ -38,11 +39,12 @@ function fixture() {
       assert.equal(options.headers.Authorization, "Bearer fixture");
       calls.push([
         options.method,
-        u.pathname.split(env.CLOUDFLARE_ACCOUNT_ID)[1],
+        u.pathname.split(env.CLOUDFLARE_ACCOUNT_ID)[1] ?? u.pathname,
         options.body && JSON.parse(options.body),
       ]);
       const result = results.shift();
       assert.notEqual(result, undefined);
+      if (result instanceof Response) return result;
       if (typeof result === "number")
         return Response.json({ success: false }, { status: result });
       return Response.json({ success: true, result });
@@ -130,4 +132,68 @@ test("trim pasted secrets for the API and Wrangler without disclosing invalid ID
   assert.equal(f.calls[0][1], "/d1/database/justgrabon");
   assert.equal(f.env.CLOUDFLARE_ACCOUNT_ID, account);
   assert.equal(f.env.CLOUDFLARE_API_TOKEN, "fixture");
+});
+
+function dnsConflict(f, routes = []) {
+  f.results.push(
+    f.db,
+    {},
+    "old",
+    [],
+    Response.json(
+      { success: false, errors: [{ code: 100117 }] },
+      { status: 409 },
+    ),
+    [
+      {
+        id: "e".repeat(32),
+        name: "justgrabon.com",
+        account: { id: f.env.CLOUDFLARE_ACCOUNT_ID },
+        status: "active",
+      },
+    ],
+    routes,
+  );
+}
+test("attach only the empty proxied apex, keep existing DNS and reuse the route", async () => {
+  const f = fixture();
+  dnsConflict(f, [{ pattern: "www.justgrabon.com/*", script: "other" }]);
+  f.results.push(
+    new Response(null, { status: 404, headers: { "cf-ray": "test" } }),
+    { id: "route" },
+    f.env.GITHUB_SHA,
+  );
+  await f.run();
+  assert.deepEqual(f.calls.at(-1), [
+    "POST",
+    "/client/v4/zones/" + "e".repeat(32) + "/workers/routes",
+    { pattern: "justgrabon.com/*", script: "justgrabon" },
+  ]);
+  const again = fixture();
+  dnsConflict(again, [{ pattern: "justgrabon.com/*", script: "justgrabon" }]);
+  again.results.push(f.env.GITHUB_SHA);
+  await again.run();
+  assert.equal(again.calls.at(-1)[0], "GET");
+});
+test("do not take over other routes, a working site or an unproxied hostname", async () => {
+  for (const route of [
+    "*justgrabon.com/*",
+    "justgrabon.com/*",
+    "https://justgrabon.com/app/*",
+  ]) {
+    const f = fixture();
+    dnsConflict(f, [{ pattern: route, script: "other" }]);
+    await assert.rejects(f.run(), /existing route/);
+    assert.equal(f.calls.at(-1)[0], "GET");
+  }
+  for (const home of [
+    new Response(null, { status: 200, headers: { "cf-ray": "test" } }),
+    new Response(null, { status: 404 }),
+  ]) {
+    const f = fixture();
+    dnsConflict(f);
+    f.results.push(home);
+    await assert.rejects(f.run(), /Review the existing site/);
+    assert.equal(f.calls.at(-1)[0], "GET");
+  }
 });
