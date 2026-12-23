@@ -66,7 +66,7 @@ Provide values at the prompts in the configured Cloudflare account. Use a single
 
 ## 4. Connect products and delivery
 
-- Apply the D1 migrations through `0004_catalog_previews.sql` before deploying the updated Worker. Existing single-product receipts continue to work.
+- Apply the D1 migrations through `0005_sales_alerts.sql` before deploying the updated Worker. Existing single-product receipts continue to work.
 - For multi-item checkout, create one additional, reusable one-time USD product in Creem, e.g. “JustGrabOn digital downloads”. Set `CREEM_CART_PRODUCT_ID` in `wrangler.jsonc` to its ID for the current test or live environment. Confirm that the product's tax category fits the catalog. Keep individual Creem IDs for single-item orders. If the cart product is missing, multi-item checkout stops and preserves the cart.
 - In staging, add two products at different prices. Confirm Creem accepts the custom price in cents, shows the combined subtotal and returns that amount in the webhook. Verify that both files download separately, the email lists both titles, sales count one order and a refund removes access to both files. Local tests simulate Creem and Cloudflare Email Sending.
 - Register the store origin followed by /api/webhook in Creem for checkout.completed, refund.created and dispute.created. Keep this path reachable by Creem. Save the endpoint signing secret using the command above.
@@ -74,6 +74,12 @@ Provide values at the prompts in the configured Cloudflare account. Use a single
 - Add the real descriptions, contents and image alt text. Upload a 4:3 cover in WebP, JPEG or PNG up to 2 MB and the private download up to 25 MB. Bundle a multi-file product in a ZIP. Publish, then test receipt email, library recovery, download and refund. Keep R2 public access disabled.
 - If an order is recorded but email fails, check the Cloudflare Email Sending domain and sender allowlist and retry the same event in Creem. Replay is safe for order counts. A customer can still sign in through My library once email service is working.
 - Set GA_ID to your GA4 measurement ID, rebuild, deploy and verify opt-in events. Review the privacy copy, support details, usage rights, refund policy and sale terms for your business before accepting orders.
+
+### Admin sales notifications
+
+After a signed Creem checkout is verified and saved, the Worker sends one sales alert per order to the existing `ADMIN_EMAIL` secret. Each message lists the products, total paid in USD, order ID, time in India and a link to the admin dashboard. Test orders carry a `[TEST]` prefix. Local demos and orders recorded before migration 0005 do not generate alerts.
+
+Open `/admin#sales-alerts` and select **Send test email** to check the configured inbox without creating an order. Only an authenticated admin can use this action, up to three times per ten minutes. If a receipt or alert is pending, the dashboard identifies it separately. Email acceptance by Cloudflare does not guarantee inbox delivery. Check Cloudflare Email Sending for bounces. If a send failed, Creem retries the webhook and you can also replay it manually. The Worker skips accepted messages and orders that have been refunded or disputed.
 
 ## 5. Go live
 

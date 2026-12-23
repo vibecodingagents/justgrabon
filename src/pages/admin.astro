@@ -1,5 +1,6 @@
 ---
 import Layout from "../components/Layout.astro";
+import { salesRecipient } from "../lib/sales-alerts";
 import {
   list,
   query,
@@ -13,6 +14,12 @@ import {
 if (!(await user(Astro.cookies, Astro.url)).admin)
   return Astro.redirect("/account");
 const m = mode(Astro.url);
+const alertStatus = Astro.url.searchParams.get("alert");
+const alertMessages: Record<string, string> = {
+  sent: "Test email sent. Check your inbox and spam folder.",
+  limit: "Test email limit reached. Try again in 10 minutes.",
+  unavailable: "Could not send the test email. Check Cloudflare Email Sending.",
+};
 const [products, hero, stats, sales] = await Promise.all([
   list(true),
   copy(),
@@ -20,8 +27,8 @@ const [products, hero, stats, sales] = await Promise.all([
     "SELECT coalesce(sum(total),0) AS gross,count(*) AS orders,count(DISTINCT email) AS buyers,coalesce(sum(downloads),0) AS downloads FROM sales WHERE reason IS NULL AND mode=?",
     m,
   ).first<Record<string, number>>(),
-  all<Sale>(
-    "SELECT * FROM order_summary WHERE mode=? ORDER BY created DESC LIMIT 50",
+  all<Sale & { admin_sent: number | null }>(
+    "SELECT s.*,o.admin_sent FROM order_summary s JOIN orders o ON o.id=s.id WHERE s.mode=? ORDER BY s.created DESC LIMIT 50",
     m,
   ),
 ]);
@@ -66,6 +73,33 @@ const edit = Astro.url.searchParams.get("edit"),
         orders.
       </small>
     </p>
+    {m !== "demo" && (
+      <section
+        id="sales-alerts"
+        class="panel white"
+        aria-labelledby="sales-alert-title"
+      >
+        <div class="row">
+          <div class="grow">
+            <h3 id="sales-alert-title">Sales notifications</h3>
+            <small>
+              One email per paid order to {salesRecipient()}.{" "}
+              {m === "test" && "Test orders are marked [TEST]."}
+            </small>
+          </div>
+          <form action="/api/admin" method="post">
+            <button class="btn small" name="action" value="test-sales-alert">
+              Send test email
+            </button>
+          </form>
+        </div>
+        {alertStatus && Object.hasOwn(alertMessages, alertStatus) && (
+          <p class="notice" role="status">
+            {alertMessages[alertStatus]}
+          </p>
+        )}
+      </section>
+    )}
     <div class="panel white">
       <h3>Recent orders</h3>
       {sales.length ? (
@@ -97,8 +131,11 @@ const edit = Astro.url.searchParams.get("edit"),
                   <td>
                     {s.reason || "Paid"}
                     {!s.sent && m !== "demo" && !s.reason
-                      ? " · email pending"
+                      ? " · receipt pending"
                       : ""}
+                    {s.admin_sent === 0 &&
+                      !s.reason &&
+                      " · admin alert pending"}
                   </td>
                   <td>{s.downloads}</td>
                 </tr>
@@ -269,3 +306,13 @@ const edit = Astro.url.searchParams.get("edit"),
     </details>
   </div>
 </Layout>
+
+<style>
+  #sales-alerts .row {
+    flex-wrap: wrap;
+    gap: 16px;
+  }
+  #sales-alerts h3 {
+    margin: 0 0 6px;
+  }
+</style>

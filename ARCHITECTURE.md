@@ -13,6 +13,7 @@ flowchart TD
   Creem -->|Signed webhook| Astro
   Astro --> Email[Cloudflare Email Sending]
   Email -->|Order and sign-in links| Visitor
+  Email -->|Sales alerts| Owner
   Visitor -->|Opt-in metrics| GA[Google Analytics 4]
 ```
 
@@ -24,6 +25,7 @@ flowchart TD
 4. The original browser can use the receipt cookie for up to an hour. The email links to the library. Returning buyers verify their checkout email via a single-use sign-in link. The link expires after 15 minutes. Customer sessions last seven days and the configured admin session lasts eight hours.
 5. Every download checks the current order, payment environment, revocation status and session or receipt. Private files stream from R2 through the Worker. A copied URL by itself grants no access. Cover images use a separate public route restricted to the covers prefix.
 6. A refund or dispute blocks the whole order, including a partial refund. A reversal received before checkout completion still blocks access. Review partial refunds and resolved disputes manually. Download counts represent successful requests to start downloads.
+7. The Worker sends the customer receipt and admin sales alert independently once the order is stored. The D1 fields `sent` and `admin_sent` record separate acceptances. Each delivery has its own expiring claim in `throttle` to serialize concurrent retries. A failure returns HTTP 503 for webhook retry while the purchase remains downloadable. A crash between provider acceptance and the D1 update can still cause a duplicate. Test orders are labeled and local demo orders send no email.
 
 ## Storage and management
 

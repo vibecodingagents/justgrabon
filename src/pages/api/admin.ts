@@ -1,5 +1,6 @@
 import type { APIRoute } from "astro";
-import { cfg, demo, query, user, type Product } from "../../lib/store";
+import { sendSalesAlert } from "../../lib/sales-alerts";
+import { allowed, cfg, demo, query, user, type Product } from "../../lib/store";
 export const POST: APIRoute = async ({ request, cookies, url, redirect }) => {
   if (!(await user(cookies, url)).admin)
     return new Response("Forbidden", { status: 403 });
@@ -9,6 +10,18 @@ export const POST: APIRoute = async ({ request, cookies, url, redirect }) => {
     return error("Upload exceeds 28 MB.");
   const f = await request.formData();
   const field = (k: string) => String(f.get(k) || "").trim();
+  if (field("action") === "test-sales-alert") {
+    const result = (status: string) =>
+      redirect("/admin?alert=" + status + "#sales-alerts", 303);
+    if (demo(url)) return result("unavailable");
+    if (!(await allowed("admin:test-sales-alert", 3))) return result("limit");
+    try {
+      await sendSalesAlert();
+      return result("sent");
+    } catch {
+      return result("unavailable");
+    }
+  }
   if (field("action") === "copy") {
     const fields = ["headline", "accent", "intro"].map(field);
     if (fields.some((v, i) => !v || v.length > (i === 2 ? 200 : 40)))

@@ -4,7 +4,11 @@ import { createHmac } from "node:crypto";
 import { readFileSync, existsSync } from "node:fs";
 import { build } from "esbuild";
 import { Miniflare, convertV4MiniflareOptions } from "miniflare";
-test("compiled Worker with real local D1 and R2 handles webhooks and revokes access", async () => {
+for (const mode of ["test", "live"]) {
+  test(`Local Worker: ${mode} mode with simulated Creem, receipts, sales alerts and revocations`, () =>
+    exerciseStore(mode));
+}
+async function exerciseStore(mode) {
   assert.ok(existsSync("dist/server/entry.mjs"), "Run npm run build first");
   const { outputFiles } = await build({
     entryPoints: ["dist/server/entry.mjs"],
@@ -17,6 +21,8 @@ test("compiled Worker with real local D1 and R2 handles webhooks and revokes acc
   let checkoutBody;
   const emails = [];
   let failDelivery = false;
+  let blockedRecipient;
+  const owner = "owner@example.test";
   const sender = "orders@justgrabon.com";
   const origin = "https://shop.example.test";
   const mf = new Miniflare(
@@ -35,7 +41,8 @@ test("compiled Worker with real local D1 and R2 handles webhooks and revokes acc
           bindings: {
             SITE_URL: origin,
             RELEASE_SHA: "test-revision",
-            PAYMENT_MODE: "test",
+            PAYMENT_MODE: mode,
+            ADMIN_EMAIL: owner,
             CREEM_WEBHOOK_SECRET: "fixture",
             MAIL_FROM: sender,
             SUPPORT_EMAIL: "support@justgrabon.com",
@@ -44,7 +51,9 @@ test("compiled Worker with real local D1 and R2 handles webhooks and revokes acc
           },
           outboundService: async (req) => {
             const host = new URL(req.url).hostname;
-            if (host === "test-api.creem.io") {
+            if (
+              host === (mode === "test" ? "test-api.creem.io" : "api.creem.io")
+            ) {
               checkoutBody = await req.json();
               return Response.json({
                 checkout_url: "https://checkout.creem.io/example",
@@ -65,8 +74,10 @@ test("compiled Worker with real local D1 and R2 handles webhooks and revokes acc
           },
           serviceBindings: {
             CAPTURE: async (req) => {
-              if (failDelivery) return new Response(null, { status: 503 });
-              emails.push(await req.json());
+              const message = await req.json();
+              if (failDelivery || message.to === blockedRecipient)
+                return new Response(null, { status: 503 });
+              emails.push(message);
               return new Response(null);
             },
           },
@@ -91,7 +102,8 @@ test("compiled Worker with real local D1 and R2 handles webhooks and revokes acc
         readFileSync("migrations/0001_store.sql", "utf8") +
         readFileSync("migrations/0002_signup.sql", "utf8") +
         readFileSync("migrations/0003_cart.sql", "utf8") +
-        readFileSync("migrations/0004_catalog_previews.sql", "utf8")
+        readFileSync("migrations/0004_catalog_previews.sql", "utf8") +
+        readFileSync("migrations/0005_sales_alerts.sql", "utf8")
       )
         .split(";")
         .filter((x) => x.trim())
@@ -258,6 +270,41 @@ test("compiled Worker with real local D1 and R2 handles webhooks and revokes acc
     );
     assert.match(emails.at(-1).subject, /Sign in/);
     assert.ok(emails.at(-1).text.includes(origin + "/verify#"));
+    const testAlert = (cookie) =>
+      submit(
+        "/api/admin",
+        {
+          action: "test-sales-alert",
+          to: "untrusted@example.test",
+        },
+        cookie,
+      );
+    assert.equal((await testAlert("")).status, 403);
+    assert.equal(
+      (await testAlert(verified.headers.get("set-cookie").split(";")[0]))
+        .status,
+      403,
+    );
+    await auth({ action: "request", email: owner });
+    const ownerSession = await auth({
+      action: "verify",
+      token: emails.at(-1).text.split("#")[1].split("\n")[0],
+    });
+    const cookieAdmin = ownerSession.headers.get("set-cookie").split(";")[0];
+    const dashboard = async () =>
+      (await get("/admin", { headers: { cookie: cookieAdmin } })).text();
+    assert.match(await dashboard(), /Send test email/);
+    assert.match(
+      (await testAlert(cookieAdmin)).headers.get("location"),
+      /alert=sent/,
+    );
+    assert.equal(emails.at(-1).to, owner);
+    assert.match(emails.at(-1).subject, /^\[TEST\]/);
+    assert.match(emails.at(-1).text, /No order was created/);
+    assert.equal(
+      await db.prepare("SELECT COUNT(*) n FROM orders").first("n"),
+      0,
+    );
     const create = async () => {
       const response = await get("/api/checkout", {
         method: "POST",
@@ -308,9 +355,21 @@ test("compiled Worker with real local D1 and R2 handles webhooks and revokes acc
         currency: "USD",
       },
     };
-    assert.equal(await hook("checkout.completed", c, "wrong"), 401);
     const before = emails.length;
-    failDelivery = true;
+    const alerts = () => emails.slice(before).filter((m) => m.to === owner);
+    const receipts = () =>
+      emails.slice(before).filter((m) => m.to === c.customer.email);
+    assert.equal(await hook("checkout.completed", c, "wrong"), 401);
+    assert.equal(
+      await hook("checkout.completed", { ...c, status: "pending" }),
+      422,
+    );
+    assert.equal(
+      await hook("checkout.completed", { ...c, request_id: "unknown" }),
+      200,
+    );
+    assert.equal(emails.length, before);
+    blockedRecipient = c.customer.email;
     assert.equal(await hook("checkout.completed", c), 503);
     assert.equal(
       await db
@@ -318,7 +377,17 @@ test("compiled Worker with real local D1 and R2 handles webhooks and revokes acc
         .first("sent"),
       0,
     );
-    failDelivery = false;
+    assert.equal(alerts().length, 1);
+    assert.equal(receipts().length, 0);
+    assert.equal(
+      alerts()[0].subject,
+      (mode === "live" ? "" : "[TEST] ") + "JustGrabOn sale · $19.00 USD",
+    );
+    assert.match(alerts()[0].text, /Creator Dashboard/);
+    assert.match(alerts()[0].text, /Order ID: ord_1/);
+    assert.ok(alerts()[0].text.includes(origin + "/admin"));
+    assert.ok(!alerts()[0].text.includes(c.customer.email));
+    blockedRecipient = undefined;
     assert.deepEqual(
       await Promise.all([
         hook("checkout.completed", c),
@@ -326,7 +395,7 @@ test("compiled Worker with real local D1 and R2 handles webhooks and revokes acc
       ]),
       [200, 200],
     );
-    assert.equal(emails.length, before + 1);
+    assert.equal(emails.length, before + 2);
     assert.equal(emails.at(-1).to, c.customer.email);
     assert.ok(emails.at(-1).text.includes(origin + "/account"));
     assert.equal(await hook("checkout.completed", c), 200);
@@ -337,7 +406,7 @@ test("compiled Worker with real local D1 and R2 handles webhooks and revokes acc
         .first("n"),
       1,
     );
-    assert.equal(emails.length, before + 1);
+    assert.equal(emails.length, before + 2);
     assert.equal(await (await download()).text(), "test content");
     assert.equal(
       await hook("refund.created", {
@@ -369,6 +438,8 @@ test("compiled Worker with real local D1 and R2 handles webhooks and revokes acc
       )
       .run();
     await bucket.put("products/brand.zip", "second item");
+    assert.equal(alerts().length, 1);
+    assert.equal(receipts().length, 1);
     const cartCookie = "jgo_cart=creator-hub.brand-kit";
     const submitCart = (snapshot) =>
       get("/api/checkout", {
@@ -412,8 +483,22 @@ test("compiled Worker with real local D1 and R2 handles webhooks and revokes acc
       amount_paid: 100,
     });
     assert.equal(await hook("checkout.completed", c), 422);
-    Object.assign(c.order, { amount: 4800, amount_paid: 4800 });
-    assert.equal(await hook("checkout.completed", c), 200);
+    assert.equal(alerts().length, 1);
+    Object.assign(c.order, { amount: 4800, amount_paid: 4980 });
+    blockedRecipient = owner;
+    assert.equal(await hook("checkout.completed", c), 503);
+    assert.equal(receipts().length, 2);
+    assert.equal(alerts().length, 1);
+    assert.match(await dashboard(), /admin alert pending/);
+    assert.equal(await (await file("brand-kit")).text(), "second item");
+    blockedRecipient = undefined;
+    assert.deepEqual(
+      await Promise.all([
+        hook("checkout.completed", c),
+        hook("checkout.completed", c),
+      ]),
+      [200, 200],
+    );
     assert.equal(await hook("checkout.completed", c), 200);
     assert.equal(
       await db
@@ -421,8 +506,16 @@ test("compiled Worker with real local D1 and R2 handles webhooks and revokes acc
         .first("n"),
       1,
     );
-    assert.match(emails.at(-1).text, /Creator Dashboard/);
-    assert.match(emails.at(-1).text, /Brand Identity Kit/);
+    assert.equal(alerts().length, 2);
+    assert.equal(receipts().length, 2);
+    assert.doesNotMatch(await dashboard(), /admin alert pending/);
+    for (const m of [alerts()[1], receipts()[1]]) {
+      assert.match(m.text, /Creator Dashboard/);
+      assert.match(m.text, /Brand Identity Kit/);
+    }
+    assert.match(alerts()[1].text, /\$49\.80 USD/);
+    assert.match(alerts()[1].text, /Order ID: ord_cart/);
+    assert.ok(!receipts()[1].text.includes(owner));
     assert.equal(await (await file("creator-hub")).text(), "test content");
     assert.equal(await (await file("brand-kit")).text(), "second item");
     assert.equal((await file("budget")).status, 403);
@@ -438,4 +531,4 @@ test("compiled Worker with real local D1 and R2 handles webhooks and revokes acc
   } finally {
     await mf.dispose();
   }
-});
+}
