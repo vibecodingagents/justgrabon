@@ -7,6 +7,7 @@ export const cfg = env as unknown as {
   SITE_URL: string;
   PAYMENT_MODE: string;
   CREEM_CART_PRODUCT_ID: string;
+  CREEM_CHECKOUT?: string;
   CREEM_HOSTED_PLANNER_ID?: string;
   GA_ID: string;
   ADMIN_EMAIL: string;
@@ -72,6 +73,19 @@ export function hostedPlanner(p: Product, url: URL) {
     p.creem === id &&
     p.published === 1 &&
     !p.is_sample
+  );
+}
+export function hostedProduct(p: Product, url: URL) {
+  if (cfg.CREEM_CHECKOUT !== "hosted") return hostedPlanner(p, url);
+  return (
+    !demo(url) &&
+    url.origin === cfg.SITE_URL &&
+    !!cfg.CREEM_LIVE_WEBHOOK_SECRET &&
+    p.published === 1 &&
+    !p.is_sample &&
+    !!p.file &&
+    /^prod_[a-zA-Z0-9_-]+$/.test(p.creem || "") &&
+    p.creem !== cfg.CREEM_CART_PRODUCT_ID
   );
 }
 export const list = (admin = false) =>

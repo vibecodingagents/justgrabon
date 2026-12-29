@@ -4,7 +4,7 @@ import { createHmac } from "node:crypto";
 import { readFileSync, existsSync } from "node:fs";
 import { build } from "esbuild";
 import { Miniflare, convertV4MiniflareOptions } from "miniflare";
-for (const mode of ["test", "live"]) {
+for (const mode of ["test", "live", "catalog"]) {
   test(`Local Worker: ${mode} mode with simulated Creem, receipts, sales alerts and revocations`, () =>
     exerciseStore(mode));
 }
@@ -41,7 +41,13 @@ async function exerciseStore(mode) {
           bindings: {
             SITE_URL: origin,
             RELEASE_SHA: "test-revision",
-            PAYMENT_MODE: mode,
+            PAYMENT_MODE: mode === "catalog" ? "test" : mode,
+            ...(mode === "catalog"
+              ? {
+                  CREEM_CHECKOUT: "hosted",
+                  CREEM_LIVE_WEBHOOK_SECRET: "catalog-key",
+                }
+              : {}),
             ADMIN_EMAIL: owner,
             CREEM_WEBHOOK_SECRET: "fixture",
             ...(mode === "live"
@@ -192,6 +198,99 @@ async function exerciseStore(mode) {
       )
       .run();
     await bucket.put("products/book.pdf", "test content");
+    if (mode === "catalog") {
+      await db
+        .prepare(
+          "UPDATE products SET price=1499,creem='prod_newBook' WHERE slug='creator-hub'",
+        )
+        .run();
+      const checkout = "https://www.creem.io/payment/prod_newBook";
+      assert.equal(
+        (
+          await submit("/api/checkout", {
+            slug: "creator-hub",
+            product_id: "prod_wrong",
+          })
+        ).headers.get("location"),
+        checkout,
+      );
+      assert.equal(
+        (
+          await submit(
+            "/api/checkout",
+            { source: "cart", snapshot: "creator-hub:1499" },
+            "jgo_cart=creator-hub",
+          )
+        ).headers.get("location"),
+        checkout,
+      );
+      assert.equal(checkoutBody, undefined);
+      const buyer = "newbuyer@example.test";
+      const order = {
+        id: "ord_new",
+        amount: 1499,
+        amount_paid: 1499,
+        status: "paid",
+        currency: "USD",
+        product: "prod_newBook",
+      };
+      const event = {
+        mode: "prod",
+        status: "completed",
+        order,
+        customer: { email: buyer },
+      };
+      const liveEvent = (obj, type = "checkout.completed") =>
+        hook(type, obj, "catalog-key", "/api/creem-live");
+      assert.equal(
+        await liveEvent({ ...event, order: { ...order, amount: 1 } }),
+        422,
+      );
+      assert.equal(
+        await liveEvent({
+          ...event,
+          order: { ...order, product: "prod_unknown" },
+        }),
+        200,
+      );
+      assert.equal(emails.length, 0);
+      assert.equal(await liveEvent(event), 200);
+      assert.equal(await liveEvent(event), 200);
+      assert.equal(emails.length, 2);
+      const message = emails.find((m) => m.to === buyer);
+      const link = message.text
+        .split("\n")
+        .find((line) => line.startsWith(origin + "/api/download?"))
+        .slice(origin.length);
+      assert.match(link, /item=creator-hub/);
+      assert.match(emails.find((m) => m.to === owner).subject, /14\.99 USD/);
+      assert.equal((await get(link)).status, 403);
+      const login = async (email) => {
+        await submit("/api/auth", { action: "request", email });
+        const response = await submit("/api/auth", {
+          action: "verify",
+          token: emails.at(-1).text.split("#")[1].split("\n")[0],
+        });
+        return {
+          headers: { cookie: response.headers.get("set-cookie").split(";")[0] },
+        };
+      };
+      const session = await login(buyer);
+      assert.match(
+        await (await get("/account", session)).text(),
+        /Creator Dashboard/,
+      );
+      assert.equal(await (await get(link, session)).text(), "test content");
+      const adminSession = await login(owner);
+      assert.match(await (await get("/admin", adminSession)).text(), /14\.99/);
+      assert.equal((await get(link, adminSession)).status, 403);
+      assert.equal(
+        await liveEvent({ order, status: "succeeded" }, "refund.created"),
+        200,
+      );
+      assert.equal((await get(link, session)).status, 403);
+      return;
+    }
     // A hosted product goes straight to its allowlisted Creem page. It
     // never starts an API checkout, records an order or grants a download.
     await db
@@ -218,13 +317,13 @@ async function exerciseStore(mode) {
     }
     assert.match(
       await (await get("/products/planner")).text(),
-      /All Planner sales are final[\s\S]*Creem emails your ZIP/,
+      /All Planner sales are final[\s\S]*We email your download/,
     );
     assert.match(
       await (
         await get("/cart", { headers: { cookie: "jgo_cart=planner" } })
       ).text(),
-      /All Planner sales are final[\s\S]*Creem emails the Planner/,
+      /All Planner sales are final[\s\S]*We email your download/,
     );
     assert.equal(
       (await plannerCart("planner:1900")).headers.get("location"),
@@ -240,7 +339,7 @@ async function exerciseStore(mode) {
       "/cart?notice=separate",
     );
     const thanks = await (await get("/thanks?ref=ORDER_ID")).text();
-    assert.match(thanks, /Check your email for your Planner/);
+    assert.match(thanks, /Check your email for your download/);
     assert.doesNotMatch(
       thanks,
       /Waiting for confirmation|api\/download|Your file is ready/,
@@ -706,13 +805,25 @@ async function exerciseStore(mode) {
           "SELECT intent FROM sales WHERE mode='admin-preview' AND total=0",
         )
         .first("intent");
-      const mailPreview = cookie => submit("/api/test-planner?action=customer-email",{to:"other@example.test"},cookie);
-      assert.equal((await mailPreview(buyerCookie)).status,403);
-      assert.equal((await mailPreview("")).status,403);
-      assert.match((await mailPreview(cookieAdmin)).headers.get("location"),/alert=customer/);
-      assert.equal(emails.length,count+2);
-      assert.equal(emails.at(-1).to,owner);
-      assert.ok(emails.at(-1).text.includes(origin+"/api/download?ref="+ref+"&item=planner"));
+      const mailPreview = (cookie) =>
+        submit(
+          "/api/test-planner?action=customer-email",
+          { to: "other@example.test" },
+          cookie,
+        );
+      assert.equal((await mailPreview(buyerCookie)).status, 403);
+      assert.equal((await mailPreview("")).status, 403);
+      assert.match(
+        (await mailPreview(cookieAdmin)).headers.get("location"),
+        /alert=customer/,
+      );
+      assert.equal(emails.length, count + 2);
+      assert.equal(emails.at(-1).to, owner);
+      assert.ok(
+        emails
+          .at(-1)
+          .text.includes(origin + "/api/download?ref=" + ref + "&item=planner"),
+      );
       const fetchPreview = (cookie) =>
         get("/api/download?ref=" + ref + "&item=planner", {
           headers: { cookie },

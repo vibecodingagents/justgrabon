@@ -8,12 +8,12 @@ import {
   LockKeyhole,
 } from "@lucide/astro";
 import { getCart, getItems, subtotal, setCart, limit } from "../lib/cart";
-import { demo, money, hostedPlanner } from "../lib/store";
+import { demo, money, hostedPlanner, hostedProduct } from "../lib/store";
 const slugs = getCart(Astro.cookies);
 const items = await getItems(slugs);
 const total = subtotal(items);
 const preview = demo(Astro.url);
-const hosted = items.find((p) => hostedPlanner(p, Astro.url));
+const hosted = items.find((p) => hostedProduct(p, Astro.url));
 const separate = hosted && items.length > 1;
 const notices: Record<string, string> = {
   limit:
@@ -25,7 +25,7 @@ const notices: Record<string, string> = {
   checkout:
     "Checkout couldn’t start. Your items are still here. Please try again later.",
   unavailable: "This product is no longer available.",
-  separate: "The Planner requires a separate checkout.",
+  separate: "Check out one product at a time.",
 };
 const removed = slugs.length !== items.length;
 if (removed)
@@ -117,19 +117,21 @@ const notice = Astro.url.searchParams.get("notice") || "";
               ? "Sample checkout only. No payment will be taken."
               : "Creem calculates applicable taxes at checkout."}
           </p>
-          {hosted && (
+          {items.some(p=>hostedPlanner(p,Astro.url)) && (
             <p>
               <strong>All Planner sales are final.</strong> We don’t offer refunds for this digital download unless required by law or Creem’s terms.
             </p>
           )}
           {separate ? (
-            <p class="notice">
-              Buy the{" "}
-              <a class="back" href="/products/planner">
-                Planner separately
-              </a>
-              . Remove it from your cart to check out with the other items.
-            </p>
+            <div>
+              <p>Check out each item separately with Creem.</p>
+              {items.map(p => (
+                <form action="/api/checkout" method="post">
+                  <input type="hidden" name="slug" value={p.slug} />
+                  <button class="btn purple wide" style="margin-bottom:8px">Buy {p.title} · {money(p.price)}</button>
+                </form>
+              ))}
+            </div>
           ) : (
             <form action="/api/checkout" method="post" data-cart-checkout>
               <input type="hidden" name="source" value="cart" />
@@ -147,7 +149,7 @@ const notice = Astro.url.searchParams.get("notice") || "";
           <div class="cart-note">
             <Download size={17} />
             {hosted
-              ? "Creem emails the Planner ZIP link after payment."
+              ? "We email your download link after payment."
               : "Download each file after checkout"}
           </div>
           {!preview && (

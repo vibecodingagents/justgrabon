@@ -6,7 +6,7 @@ import {
   demo,
   money,
   cfg,
-  hostedPlanner,
+  hostedPlanner, hostedProduct,
   type Product,
 } from "../../lib/store";
 import { Heart, ShieldCheck, Download } from "@lucide/astro";
@@ -109,8 +109,8 @@ const schema = {
             )}
             <div class="row">
               <Download size={17} />
-              {hosted
-                ? "Creem emails your ZIP download link after payment."
+              {hostedProduct(p, Astro.url)
+                ? "We email your download link after payment."
                 : "Download after payment confirmation"}
             </div>
           </>

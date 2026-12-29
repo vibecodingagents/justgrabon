@@ -19,7 +19,8 @@
   "vars": {
     "SITE_URL": "https://justgrabon.com",
     "PAYMENT_MODE": "test",
-    // Live, Creem-delivered item. Unset when switching to integrated live checkout.
+    "CREEM_CHECKOUT": "hosted",
+    // Used by the Planner preview and final-sale notice.
     "CREEM_HOSTED_PLANNER_ID": "prod_6VZhndl9kOxip40kJaTAs",
     "CREEM_CART_PRODUCT_ID": "prod_3NBhJ8lBTTNzqnESiuK9BP",
     "GA_ID": "",

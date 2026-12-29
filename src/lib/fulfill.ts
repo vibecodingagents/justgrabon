@@ -66,20 +66,32 @@ export async function fulfill(event: any, mode: string, hosted = false) {
   }
   if (event?.eventType !== "checkout.completed") return 200;
   let intent: Intent | null;
+  let listing: { slug: string; price: number; file: string } | null = null;
   if (hosted) {
-    const product = cfg.CREEM_HOSTED_PLANNER_ID;
-    if (!product || c?.order?.product !== product) return 200;
+    const product = c?.order?.product;
+    if (
+      typeof product !== "string" ||
+      !/^prod_[a-zA-Z0-9_-]+$/.test(product) ||
+      product === cfg.CREEM_CART_PRODUCT_ID
+    )
+      return 200;
+    if (
+      cfg.CREEM_CHECKOUT !== "hosted" &&
+      product !== cfg.CREEM_HOSTED_PLANNER_ID
+    )
+      return 200;
     if (
       typeof c.order.id !== "string" ||
       !c.order.id ||
       !Number.isSafeInteger(c.order.amount_paid)
     )
       return 422;
-    const planner = await query(
-      "SELECT price FROM products WHERE slug='planner' AND creem=? AND is_sample=0",
+    listing = await query(
+      "SELECT slug,price,file FROM products WHERE creem=? AND published=1 AND is_sample=0",
       product,
-    ).first<number>("price");
-    if (planner !== 1999) return 409;
+    ).first<{ slug: string; price: number; file: string }>();
+    if (!listing) return 200;
+    if (cfg.CREEM_CHECKOUT === "hosted" && !listing.file) return 409;
     // Stable across concurrent deliveries. Only an authenticated buyer can access it.
     const key = await hash("hosted:" + c.order.id);
     const id = [
@@ -89,7 +101,7 @@ export async function fulfill(event: any, mode: string, hosted = false) {
       key.slice(16, 20),
       key.slice(20, 32),
     ].join("-");
-    intent = { id, mode, price: planner, creem: product };
+    intent = { id, mode, price: listing.price, creem: product };
   } else {
     if (!c?.request_id) return 200;
     intent = await query(
@@ -105,8 +117,9 @@ export async function fulfill(event: any, mode: string, hosted = false) {
     ...(hosted
       ? [
           query(
-            "INSERT OR IGNORE INTO intents(id,slug,price,creem,receipt,mode) VALUES(?,'planner',?,?,?,'live')",
+            "INSERT OR IGNORE INTO intents(id,slug,price,creem,receipt,mode) VALUES(?,?,?,?,?,'live')",
             intent.id,
+            listing!.slug,
             intent.price,
             intent.creem,
             await hash(token()),
@@ -121,7 +134,7 @@ export async function fulfill(event: any, mode: string, hosted = false) {
       payment.email,
       payment.total,
       mode !== "demo" && salesRecipient() ? 0 : null,
-      hosted ? 1 : 0, // Creem delivers the hosted file and receipt.
+      hosted && !listing?.file ? 1 : 0,
     ),
   ]);
   const sale = await query(
@@ -136,12 +149,22 @@ export async function fulfill(event: any, mode: string, hosted = false) {
   // Creem to retry, so one delivery failure never cancels the other.
   const deliveries: Promise<void>[] = [];
   if (!sale.sent) {
+    const link = listing
+      ? cfg.SITE_URL +
+        "/api/download?ref=" +
+        intent.id +
+        "&item=" +
+        encodeURIComponent(listing.slug)
+      : "";
+    const instructions = link
+      ? "Download while signed in with your checkout email\n" + link + "\n\n"
+      : "";
     deliveries.push(
       deliverOnce(sale.id, "sent", () =>
         send(
           sale.email,
           "Your JustGrabOn order is ready",
-          `Thanks for buying ${sale.title}.\n\nOpen your library to download your purchase. Sign in with this email address.\n${cfg.SITE_URL}/account\n\nOrder ${sale.id}\nNeed help? ${cfg.SUPPORT_EMAIL}`,
+          `Thanks for buying ${sale.title}.\n\n${instructions}Open your library to download your purchase. Sign in with this email address.\n${cfg.SITE_URL}/account\n\nOrder ${sale.id}\nNeed help? ${cfg.SUPPORT_EMAIL}`,
         ),
       ),
     );

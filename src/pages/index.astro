@@ -20,9 +20,9 @@ import {
   Zap,
   ArrowDownWideNarrow,
 } from "@lucide/astro";
-import { list, money, copy, cfg, hostedPlanner } from "../lib/store";
+import { list, money, copy, cfg, hostedProduct } from "../lib/store";
 const [products, hero] = await Promise.all([list(), copy()]);
-const plannerDelivery = products.some((p) => hostedPlanner(p, Astro.url));
+const hostedDelivery = products.some((p) => hostedProduct(p, Astro.url));
 const showcasing = products.length > 0 && products.every((p) => p.is_sample);
 const categories = [
   "All products",
@@ -46,14 +46,14 @@ const faqs = [
     : []),
   [
     "Where do I find my downloads?",
-    plannerDelivery
-      ? "Creem emails your Planner download link after payment. Keep that email to download it again."
+    hostedDelivery
+      ? "We email your download link after payment. Sign in with your checkout email to open My library."
       : "After payment is confirmed, download on the confirmation page or open My library using your checkout email. We also send a link to your library.",
   ],
   [
     "Do I need an account to buy?",
-    plannerDelivery
-      ? "No. Enter your email at checkout so Creem can send you the download link."
+    hostedDelivery
+      ? "No. Enter your email at checkout so we can send your download link."
       : "No. You can check out as a guest and use a one-time sign-in link to return to your library later.",
   ],
   [
@@ -62,8 +62,8 @@ const faqs = [
   ],
   [
     "Can I download my purchase again?",
-    plannerDelivery
-      ? "Use the link in your Creem receipt for the Planner. Contact support if you need help."
+    hostedDelivery
+      ? "Yes. Sign in with your checkout email to find your files in My library."
       : "Yes. Sign in with your purchase email and choose Download on any active purchase.",
   ],
 ];
@@ -255,8 +255,8 @@ const faqs = [
           [
             Download,
             "Download your files",
-            plannerDelivery
-              ? "Check your email for the Planner download link from Creem."
+            hostedDelivery
+              ? "Check your email for a download link or open My library."
               : "Save your files right away and find them again in My library.",
           ],
         ].map(([Icon, title, body]: any) => (
