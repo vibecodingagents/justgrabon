@@ -113,7 +113,8 @@ async function exerciseStore(mode) {
         readFileSync("migrations/0002_signup.sql", "utf8") +
         readFileSync("migrations/0003_cart.sql", "utf8") +
         readFileSync("migrations/0004_catalog_previews.sql", "utf8") +
-        readFileSync("migrations/0005_sales_alerts.sql", "utf8")
+        readFileSync("migrations/0005_sales_alerts.sql", "utf8") +
+        readFileSync("migrations/0006_marketing.sql", "utf8")
       )
         .split(";")
         .filter((x) => x.trim())
@@ -235,6 +236,7 @@ async function exerciseStore(mode) {
         product: "prod_newBook",
       };
       const event = {
+        id: "ch_verified",
         mode: "prod",
         status: "completed",
         order,
@@ -254,6 +256,65 @@ async function exerciseStore(mode) {
         200,
       );
       assert.equal(emails.length, 0);
+      const opts = {
+        ga: "G-ABCD12345",
+        gtm: "GTM-ABCD123",
+        pixel: "123456789012345",
+        verification:
+          '<meta name="google-site-verification" content="abc123test456" />',
+        enabled: "on",
+      };
+      assert.equal((await submit("/api/marketing", opts)).status, 403);
+      const loginAdmin = async () => {
+        await submit("/api/auth", { action: "request", email: owner });
+        const response = await submit("/api/auth", {
+          action: "verify",
+          token: emails.at(-1).text.split("#")[1].split("\n")[0],
+        });
+        return response.headers.get("set-cookie").split(";")[0];
+      };
+      const adminCookie = await loginAdmin();
+      assert.equal(
+        (
+          await submit(
+            "/api/marketing",
+            { ...opts, ga: "<script>" },
+            adminCookie,
+          )
+        ).status,
+        400,
+      );
+      assert.equal(
+        (await submit("/api/marketing", opts, adminCookie)).status,
+        303,
+      );
+      const home = await (await get("/")).text();
+      for (const val of [
+        opts.ga,
+        opts.pixel,
+        opts.gtm,
+        "abc123test456",
+        "google-site-verification",
+        "store-metrics.js",
+      ])
+        assert.ok(home.includes(val), val);
+      assert.doesNotMatch(
+        await (
+          await get("/admin", { headers: { cookie: adminCookie } })
+        ).text(),
+        /store-metrics.js/,
+      );
+      emails.length = 0;
+      const conversion = (id, consent = "yes") =>
+        get("/api/conversion", {
+          method: "POST",
+          headers: {
+            Origin: origin,
+            "x-store-consent": consent,
+            "x-checkout": id,
+          },
+        });
+      assert.equal((await conversion("ch_verified")).status, 204);
       assert.equal(await liveEvent(event), 200);
       assert.equal(await liveEvent(event), 200);
       assert.equal(emails.length, 2);
@@ -275,6 +336,12 @@ async function exerciseStore(mode) {
           headers: { cookie: response.headers.get("set-cookie").split(";")[0] },
         };
       };
+      assert.equal((await conversion("ch_verified", "no")).status, 204);
+      assert.equal((await conversion("ch_wrong")).status, 204);
+      const tracked = await (await conversion("ch_verified")).json();
+      assert.equal(tracked.value, 14.99);
+      assert.equal(tracked.items[0].item_id, "creator-hub");
+      assert.equal((await conversion("ch_verified")).status, 204);
       const session = await login(buyer);
       assert.match(
         await (await get("/account", session)).text(),

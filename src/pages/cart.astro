@@ -126,14 +126,14 @@ const notice = Astro.url.searchParams.get("notice") || "";
             <div>
               <p>Check out each item separately with Creem.</p>
               {items.map(p => (
-                <form action="/api/checkout" method="post">
+                <form action="/api/checkout" method="post" data-buy={p.slug} data-price={p.price/100} data-name={p.title}>
                   <input type="hidden" name="slug" value={p.slug} />
                   <button class="btn purple wide" style="margin-bottom:8px">Buy {p.title} · {money(p.price)}</button>
                 </form>
               ))}
             </div>
           ) : (
-            <form action="/api/checkout" method="post" data-cart-checkout>
+            <form action="/api/checkout" method="post" data-cart-checkout data-items={JSON.stringify(items.map(p=>({item_id:p.slug,item_name:p.title,price:p.price/100,quantity:1})))}>
               <input type="hidden" name="source" value="cart" />
               <input
                 type="hidden"

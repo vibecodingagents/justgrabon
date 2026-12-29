@@ -137,6 +137,14 @@ export async function fulfill(event: any, mode: string, hosted = false) {
       hosted && !listing?.file ? 1 : 0,
     ),
   ]);
+  if (hosted && mode === "live") {
+    await query(
+      "INSERT OR IGNORE INTO purchase_metrics(sale,checkout) SELECT id,? FROM orders WHERE id=? AND intent=?",
+      typeof c.id === "string" && c.id ? c.id : null,
+      payment.id,
+      intent.id,
+    ).run();
+  }
   const sale = await query(
     "SELECT s.*,o.admin_sent FROM order_summary s JOIN orders o ON o.id=s.id WHERE s.id=? AND s.intent=?",
     payment.id,

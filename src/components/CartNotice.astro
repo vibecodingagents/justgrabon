@@ -60,6 +60,7 @@ import { CircleCheck, X } from "@lucide/astro";
             return;
           }
           syncCart(data.slugs);
+          window.dispatchEvent(new CustomEvent("store:add",{detail:f.dataset}));
           announce(f.dataset.name + " added to cart");
           if (e.submitter === button)
             f.querySelector("a").focus({ preventScroll: true });

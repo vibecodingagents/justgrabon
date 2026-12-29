@@ -11,6 +11,7 @@ const added = getCart(Astro.cookies).includes(product.slug);
   class="cart-add"
   data-add={product.slug}
   data-name={product.title}
+  data-price={product.price / 100}
 >
   <input type="hidden" name="slug" value={product.slug} />
   <input type="hidden" name="action" value="add" />

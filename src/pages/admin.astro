@@ -13,6 +13,8 @@ import {
 } from "../lib/store";
 if (!(await user(Astro.cookies, Astro.url)).admin)
   return Astro.redirect("/account");
+import {marketing} from "../lib/marketing";
+const settings=await marketing();
 const m = mode(Astro.url);
 const alertStatus = Astro.url.searchParams.get("alert");
 const alertMessages: Record<string, string> = {
@@ -44,6 +46,7 @@ const edit = Astro.url.searchParams.get("edit"),
   <div class="wrap page">
     <div class="row">
       <h1>Store dashboard</h1>
+      <a class="pill" href="#marketing">Marketing &amp; SEO</a>
       <a class="btn purple small" href="/admin?edit=new#editor">
         Add product
       </a>
@@ -161,6 +164,30 @@ const edit = Astro.url.searchParams.get("edit"),
         <p>No orders yet.</p>
       )}
     </div>
+    <details id="marketing" class="panel white" open={Astro.url.searchParams.has("marketing")}>
+      <summary style="cursor:pointer;font-size:1.25rem;font-weight:700">Marketing &amp; SEO</summary>
+      {Astro.url.searchParams.get("marketing")==="saved" && <p role="status" class="notice">Marketing settings saved.</p>}
+      <form action="/api/marketing" method="post">
+        <p>Leave an ID blank to disconnect it. Use each destination once, either here or inside Tag Manager.</p>
+        <div class="cols">
+          <label>Google Analytics 4 measurement ID<input name="ga" placeholder="G-XXXXXXXXXX" value={settings.ga} pattern="G-[A-Z0-9]{4,24}"/></label>
+          <label>Meta Pixel ID<input name="pixel" inputmode="numeric" placeholder="123456789012345" value={settings.pixel} pattern="[0-9]{5,25}"/></label>
+          <label>Google Tag Manager container ID<input name="gtm" placeholder="GTM-XXXXXXX" value={settings.gtm} pattern="GTM-[A-Z0-9]{4,24}"/></label>
+          <label>Search Console verification<input name="verification" placeholder="Verification code or HTML meta tag" value={settings.verification} maxlength="500"/></label>
+        </div>
+        <label><input type="checkbox" name="enabled" checked={!!settings.enabled}/> Enable tracking after visitor consent</label>
+        <p>Set your Creem return URL to https://justgrabon.com/thanks for purchase tracking. Verification stays active when tracking is off.</p>
+        <div class="row">
+          <button class="btn purple small">Save marketing settings</button>
+          <a class="back" href="/sitemap.xml" target="_blank">View sitemap</a>
+          <a class="back" href="https://search.google.com/search-console" target="_blank" rel="noopener">Search Console</a>
+        </div>
+      </form>
+    </details>
+    <script is:inline>
+      const expandMarketing=()=>{if(location.hash==="#marketing") document.getElementById("marketing").open=true};
+      addEventListener("hashchange",expandMarketing);expandMarketing();
+    </script>
     <h2>Products</h2>
     {products.map((item) => (
       <div class="row entry">
