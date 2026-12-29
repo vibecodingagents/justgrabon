@@ -27,7 +27,10 @@ const canonical = cfg.SITE_URL + Astro.url.pathname;
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{title} | JustGrabOn</title>
     <meta name="description" content={description} />
-    <link rel="icon" href="/icon.svg" />
+    <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48" />
+    <link rel="icon" type="image/png" sizes="64x64" href="/favicon.png" />
+    <link rel="icon" type="image/svg+xml" sizes="any" href="/favicon.svg" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     <link rel="canonical" href={canonical} />
     {!index && <meta name="robots" content="noindex,nofollow" />}
     <meta property="og:title" content={title} />
@@ -47,8 +50,12 @@ const canonical = cfg.SITE_URL + Astro.url.pathname;
   <body>
     <header class="wrap">
       <a href="/" class="brand">
-        <img src="/icon.svg" width="35" height="35" alt="" />
-        JustGrabOn
+        <img
+          src="/justgrabon-logo-color.svg"
+          width="1088"
+          height="200"
+          alt="JustGrabOn"
+        />
       </a>
       <nav id="nav">
         <a href="/#shop">Shop</a>
@@ -112,8 +119,12 @@ const canonical = cfg.SITE_URL + Astro.url.pathname;
     <CartNotice />
     <footer class="wrap">
       <a class="brand" href="/">
-        <img src="/icon.svg" alt="" width="28" />
-        JustGrabOn
+        <img
+          src="/justgrabon-logo-color.svg"
+          width="1088"
+          height="200"
+          alt="JustGrabOn"
+        />
       </a>
       <small>© {new Date().getFullYear()} JustGrabOn · USD</small>
       <a href={"mailto:" + cfg.SUPPORT_EMAIL}>Contact</a>

@@ -113,7 +113,7 @@ button:disabled {
 }
 @media (min-width: 801px) and (max-width: 940px) {
   header .brand {
-    font-size: 21px;
+    width: 165px;
   }
   header nav {
     font-size: 14px;
@@ -158,9 +158,6 @@ button:disabled {
   .mobile-saved {
     display: block;
   }
-  header .brand {
-    font-size: 18px;
-  }
   .cart-link {
     margin-right: 5px;
   }
@@ -168,14 +165,6 @@ button:disabled {
 @media (max-width: 360px) {
   header .actions {
     gap: 3px;
-  }
-  header .brand {
-    font-size: 16px;
-    gap: 4px;
-  }
-  header .brand img {
-    width: 23px;
-    height: 23px;
   }
   .cart-link {
     min-width: 29px;

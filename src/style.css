@@ -105,10 +105,15 @@ header {
   z-index: 2;
 }
 .brand {
-  gap: 9px;
-  font-size: 25px;
-  letter-spacing: -1.35px;
-  font-weight: 850;
+  width: 190px;
+  min-width: 0;
+}
+.brand img {
+  width: 100%;
+  height: auto;
+}
+header .brand {
+  margin-right: 12px;
 }
 .actions {
   gap: 23px;
@@ -460,7 +465,7 @@ footer small {
   margin-right: auto;
 }
 footer .brand {
-  font-size: 21px;
+  width: 152px;
 }
 #consent {
   position: fixed;
@@ -696,14 +701,8 @@ th {
   header {
     height: 70px;
   }
-  .brand {
-    font-size: 20px;
-    gap: 6px;
-    letter-spacing: -1px;
-  }
-  .brand img {
-    width: 29px;
-    height: 29px;
+  header .brand {
+    width: min(42vw, 166px);
   }
   .actions {
     gap: 9px;
@@ -846,8 +845,7 @@ th {
 .mobile-login {
   display: none;
 }
-.actions .btn,
-.brand {
+.actions .btn {
   white-space: nowrap;
 }
 .customer-name {
@@ -869,21 +867,11 @@ th {
   header .actions .btn svg {
     display: none;
   }
-  header .brand {
-    font-size: 19px;
-  }
   header .actions {
     gap: 7px;
   }
 }
 @media (max-width: 360px) {
-  header .brand {
-    font-size: 17px;
-  }
-  header .brand img {
-    width: 25px;
-    height: 25px;
-  }
   header .actions {
     gap: 3px;
   }
