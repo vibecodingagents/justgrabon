@@ -47,6 +47,7 @@ export const POST: APIRoute = async ({ url, cookies, request, redirect }) => {
     m === "live" ? "https://api.creem.io" : "https://test-api.creem.io";
   if (m !== "demo") {
     if (
+      m !== cfg.PAYMENT_MODE ||
       !["test", "live"].includes(m) ||
       !cfg.CREEM_API_KEY ||
       !cfg.CREEM_WEBHOOK_SECRET ||

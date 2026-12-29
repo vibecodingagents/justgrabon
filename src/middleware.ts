@@ -3,6 +3,7 @@ export const onRequest = defineMiddleware(async ({ url, request }, next) => {
   if (
     request.method === "POST" &&
     url.pathname !== "/api/webhook" &&
+    url.pathname !== "/api/creem-live" &&
     request.headers.get("origin") !== url.origin
   )
     return new Response("Invalid origin", { status: 403 });

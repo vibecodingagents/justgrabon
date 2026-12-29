@@ -44,6 +44,9 @@ async function exerciseStore(mode) {
             PAYMENT_MODE: mode,
             ADMIN_EMAIL: owner,
             CREEM_WEBHOOK_SECRET: "fixture",
+            ...(mode === "live"
+              ? { CREEM_LIVE_WEBHOOK_SECRET: "hosted-fixture" }
+              : {}),
             MAIL_FROM: sender,
             SUPPORT_EMAIL: "support@justgrabon.com",
             CREEM_API_KEY: "fixture",
@@ -400,10 +403,15 @@ async function exerciseStore(mode) {
       const id = cookie.split("=")[0].slice(8);
       return { cookie, id };
     };
-    async function hook(eventType, object, secret = "fixture") {
+    async function hook(
+      eventType,
+      object,
+      secret = "fixture",
+      path = "/api/webhook",
+    ) {
       const body = JSON.stringify({ eventType, object });
       return (
-        await get("/api/webhook", {
+        await get(path, {
           method: "POST",
           body,
           headers: {
@@ -605,6 +613,61 @@ async function exerciseStore(mode) {
     );
     assert.equal((await file("creator-hub")).status, 403);
     assert.equal((await file("brand-kit")).status, 403);
+    if (mode === "live") {
+      await db
+        .prepare(
+          "UPDATE products SET creem='prod_livePlanner',file=NULL WHERE slug='planner'",
+        )
+        .run();
+      const order = {
+        id: "ord_hosted",
+        product: "prod_livePlanner",
+        status: "paid",
+        amount: 1999,
+        amount_paid: 2199,
+        currency: "USD",
+      };
+      const hosted = {
+        status: "completed",
+        mode: "prod",
+        order,
+        customer: { email: email.toUpperCase() },
+      };
+      const live = (
+        obj,
+        type = "checkout.completed",
+        secret = "hosted-fixture",
+      ) => hook(type, obj, secret, "/api/creem-live");
+      const account = async () =>
+        await (
+          await get("/account", {
+            headers: {
+              cookie: verified.headers.get("set-cookie").split(";")[0],
+            },
+          })
+        ).text();
+      assert.equal(await live(hosted, "checkout.completed", "fixture"), 401);
+      assert.equal(await live({ ...hosted, mode: "test" }), 200);
+      assert.equal(
+        await live({ ...hosted, order: { ...order, status: "pending" } }),
+        422,
+      );
+      assert.equal(alerts().length, 2);
+      assert.deepEqual(
+        await Promise.all([live(hosted), live(hosted)]),
+        [200, 200],
+      );
+      assert.equal(await live(hosted), 200);
+      assert.equal(alerts().length, 3);
+      assert.match(alerts()[2].subject, /21\.99 USD/);
+      assert.match(await dashboard(), /21\.99/);
+      assert.match(await account(), /Creem receipt/);
+      assert.equal(
+        await live({ order, status: "succeeded" }, "refund.created"),
+        200,
+      );
+      assert.match(await account(), /Access withdrawn/);
+    }
   } finally {
     await mf.dispose();
   }

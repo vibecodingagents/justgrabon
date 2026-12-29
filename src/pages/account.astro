@@ -46,6 +46,8 @@ const orders = await all<Sale>(
           </div>
           {p.reason ? (
             <small>Access withdrawn</small>
+          ) : !p.file ? (
+            <small>Download using the link in your Creem receipt.</small>
           ) : (
             <a
               class="btn purple small"

@@ -14,6 +14,7 @@ export const cfg = env as unknown as {
   EMAIL: SendEmail;
   MAIL_FROM: string;
   CREEM_API_KEY: string;
+  CREEM_LIVE_WEBHOOK_SECRET?: string;
   CREEM_WEBHOOK_SECRET: string;
 };
 export const db = cfg.DB;
@@ -54,8 +55,10 @@ export const demo = (url: URL) =>
   import.meta.env.DEV &&
   ["localhost", "127.0.0.1"].includes(url.hostname) &&
   !cfg.CREEM_API_KEY &&
-  !cfg.CREEM_WEBHOOK_SECRET;
-export const mode = (u: URL) => (demo(u) ? "demo" : cfg.PAYMENT_MODE);
+  !cfg.CREEM_WEBHOOK_SECRET &&
+  !cfg.CREEM_LIVE_WEBHOOK_SECRET;
+export const mode = (u: URL) =>
+  demo(u) ? "demo" : cfg.CREEM_LIVE_WEBHOOK_SECRET ? "live" : cfg.PAYMENT_MODE;
 // This product uses its own live Creem payment page and Creem file delivery.
 // Never infer a live redirect from test mode, a client field or a failed API call.
 export function hostedPlanner(p: Product, url: URL) {

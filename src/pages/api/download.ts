@@ -22,6 +22,10 @@ export const GET: APIRoute = async ({ url, cookies }) => {
       "Sign in with your purchase email to access this file.",
       { status: 403 },
     );
+  if (!sale.file)
+    return new Response("Use the download link in your Creem receipt.", {
+      status: 404,
+    });
   const file = await cfg.FILES.get(sale.file);
   if (!file)
     return new Response("File unavailable. Contact support.", { status: 503 });

@@ -1,5 +1,5 @@
 import { cfg, db, query, send, type Sale } from "./store";
-import { paid, type Intent } from "./payments";
+import { hash, token, paid, type Intent } from "./payments";
 import { salesRecipient, sendSalesAlert } from "./sales-alerts";
 
 // Use independent, expiring claims so retries can deliver only the missing email.
@@ -32,11 +32,23 @@ async function deliverOnce(
   }
 }
 
-export async function fulfill(event: any, mode: string) {
+export async function fulfill(event: any, mode: string, hosted = false) {
   const c = event?.object;
+  if (
+    hosted &&
+    (mode !== "live" ||
+      [event, c, c?.order, c?.product, c?.transaction, c?.customer].some(
+        (value) =>
+          value?.mode && !["prod", "production", "live"].includes(value.mode),
+      ))
+  )
+    return 200;
   if (["refund.created", "dispute.created"].includes(event?.eventType)) {
     const id =
-      c?.order?.id ?? c?.transaction?.order?.id ?? c?.transaction?.order;
+      c?.order?.id ??
+      (typeof c?.order === "string" ? c.order : undefined) ??
+      c?.transaction?.order?.id ??
+      c?.transaction?.order;
     if (typeof id !== "string" || !id) return 400;
     if (
       event.eventType === "refund.created" &&
@@ -53,24 +65,63 @@ export async function fulfill(event: any, mode: string) {
     return 200;
   }
   if (event?.eventType !== "checkout.completed") return 200;
-  if (!c?.request_id) return 200;
-  const intent = await query(
-    "SELECT * FROM intents WHERE id=? AND mode=?",
-    c.request_id,
-    mode,
-  ).first<Intent>();
-  if (!intent) return 200;
-  const payment = paid(c, intent);
+  let intent: Intent | null;
+  if (hosted) {
+    const product = cfg.CREEM_HOSTED_PLANNER_ID;
+    if (!product || c?.order?.product !== product) return 200;
+    if (
+      typeof c.order.id !== "string" ||
+      !c.order.id ||
+      !Number.isSafeInteger(c.order.amount_paid)
+    )
+      return 422;
+    const planner = await query(
+      "SELECT price FROM products WHERE slug='planner' AND creem=? AND is_sample=0",
+      product,
+    ).first<number>("price");
+    if (planner !== 1999) return 409;
+    // Stable across concurrent deliveries. Only an authenticated buyer can access it.
+    const key = await hash("hosted:" + c.order.id);
+    const id = [
+      key.slice(0, 8),
+      key.slice(8, 12),
+      key.slice(12, 16),
+      key.slice(16, 20),
+      key.slice(20, 32),
+    ].join("-");
+    intent = { id, mode, price: planner, creem: product };
+  } else {
+    if (!c?.request_id) return 200;
+    intent = await query(
+      "SELECT * FROM intents WHERE id=? AND mode=?",
+      c.request_id,
+      mode,
+    ).first<Intent>();
+    if (!intent) return 200;
+  }
+  const payment = paid(hosted ? { ...c, request_id: intent.id } : c, intent);
   if (!payment) return 422;
   await db.batch([
+    ...(hosted
+      ? [
+          query(
+            "INSERT OR IGNORE INTO intents(id,slug,price,creem,receipt,mode) VALUES(?,'planner',?,?,?,'live')",
+            intent.id,
+            intent.price,
+            intent.creem,
+            await hash(token()),
+          ),
+        ]
+      : []),
     query("INSERT OR IGNORE INTO customers(email) VALUES(?)", payment.email),
     query(
-      "INSERT OR IGNORE INTO orders(id,intent,email,total,admin_sent) VALUES(?,?,?,?,?)",
+      "INSERT OR IGNORE INTO orders(id,intent,email,total,admin_sent,sent) VALUES(?,?,?,?,?,?)",
       payment.id,
       intent.id,
       payment.email,
       payment.total,
       mode !== "demo" && salesRecipient() ? 0 : null,
+      hosted ? 1 : 0, // Creem delivers the hosted file and receipt.
     ),
   ]);
   const sale = await query(
