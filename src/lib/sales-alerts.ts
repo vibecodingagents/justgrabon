@@ -25,9 +25,13 @@ export async function sendSalesAlert(order?: AlertOrder) {
     [
       !order
         ? "Sample notification. No order was created or payment taken."
-        : test
-          ? "Creem test order. No real payment was taken."
-          : "A customer completed a purchase on JustGrabOn.",
+        : order.mode === "admin-preview"
+          ? "Planner test purchase. No payment was taken. Open your customer library to download the Planner: " +
+            cfg.SITE_URL +
+            "/account"
+          : test
+            ? "Creem test order. No real payment was taken."
+            : "A customer completed a purchase on JustGrabOn.",
       "",
       "Products: " + (order?.title ?? "Example digital download"),
       "Order total: " + amount,

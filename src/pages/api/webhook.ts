@@ -1,6 +1,7 @@
 import type { APIRoute } from "astro";
 import { cfg } from "../../lib/store";
 import { validSignature } from "../../lib/payments";
+import { previewPlanner } from "../../lib/planner-preview";
 import { fulfill } from "../../lib/fulfill";
 export const POST: APIRoute = async ({ request, url }) => {
   const hosted = url.pathname === "/api/creem-live";
@@ -27,6 +28,20 @@ export const POST: APIRoute = async ({ request, url }) => {
     return new Response(null, { status: 400 });
   }
   try {
+    // Dashboard samples sent to this specific live endpoint are signed with
+    // the live secret. Only the store owner gets one isolated $0 preview.
+    if (
+      hosted &&
+      event?.eventType === "checkout.completed" &&
+      [event.mode, event.object?.mode, event.object?.order?.mode].includes(
+        "test",
+      )
+    ) {
+      const status = await previewPlanner(url);
+      return new Response(null, {
+        status: status === "unavailable" ? 503 : 200,
+      });
+    }
     return new Response(null, {
       status: await fulfill(event, hosted ? "live" : cfg.PAYMENT_MODE, hosted),
     });

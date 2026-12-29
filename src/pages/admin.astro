@@ -16,6 +16,8 @@ if (!(await user(Astro.cookies, Astro.url)).admin)
 const m = mode(Astro.url);
 const alertStatus = Astro.url.searchParams.get("alert");
 const alertMessages: Record<string, string> = {
+  preview: "Test purchase ready in My library. No payment was taken. One test alert per account.",
+  missing: "Check that the Planner is published with a private file.",
   sent: "Test email sent. Check your inbox and spam folder.",
   limit: "Test email limit reached. Try again in 10 minutes.",
   unavailable: "Could not send the test email. Check Cloudflare Email Sending.",
@@ -28,8 +30,9 @@ const [products, hero, stats, sales] = await Promise.all([
     m,
   ).first<Record<string, number>>(),
   all<Sale & { admin_sent: number | null }>(
-    "SELECT s.*,o.admin_sent FROM order_summary s JOIN orders o ON o.id=s.id WHERE s.mode=? ORDER BY s.created DESC LIMIT 50",
+    "SELECT s.*,o.admin_sent FROM order_summary s JOIN orders o ON o.id=s.id WHERE (s.mode=? OR (s.mode='admin-preview' AND s.email=?)) ORDER BY s.created DESC LIMIT 50",
     m,
+    salesRecipient() ?? "",
   ),
 ]);
 const edit = Astro.url.searchParams.get("edit"),
@@ -87,6 +90,11 @@ const edit = Astro.url.searchParams.get("edit"),
               {m === "test" && "Test orders are marked [TEST]."}
             </small>
           </div>
+          {products.some(p => p.slug === "planner" && p.published && !p.is_sample) && (
+            <form action="/api/test-planner" method="post">
+              <button class="btn small" type="submit">Test Planner purchase · $0</button>
+            </form>
+          )}
           <form action="/api/admin" method="post">
             <button class="btn small" name="action" value="test-sales-alert">
               Send test email
@@ -129,7 +137,7 @@ const edit = Astro.url.searchParams.get("edit"),
                   <td>{s.email}</td>
                   <td>{money(s.total)}</td>
                   <td>
-                    {s.reason || "Paid"}
+                    {s.mode === "admin-preview" ? "Test · No charge" : s.reason || "Paid"}
                     {!s.sent && m !== "demo" && !s.reason
                       ? " · receipt pending"
                       : ""}

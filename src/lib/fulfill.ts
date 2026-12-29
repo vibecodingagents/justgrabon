@@ -3,7 +3,7 @@ import { hash, token, paid, type Intent } from "./payments";
 import { salesRecipient, sendSalesAlert } from "./sales-alerts";
 
 // Use independent, expiring claims so retries can deliver only the missing email.
-async function deliverOnce(
+export async function deliverOnce(
   id: string,
   column: "sent" | "admin_sent",
   deliver: () => Promise<void>,

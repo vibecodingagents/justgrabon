@@ -8,9 +8,10 @@ const displayName = await query(
   email,
 ).first<string>("display_name");
 const orders = await all<Sale>(
-  "SELECT * FROM purchased_items WHERE email=? AND mode=? ORDER BY created DESC, intent, position",
+  "SELECT * FROM purchased_items WHERE email=? AND (mode=? OR (mode='admin-preview' AND ?=1)) ORDER BY created DESC, intent, position",
   email,
   mode(Astro.url),
+  admin ? 1 : 0,
 );
 ---
 
@@ -39,6 +40,7 @@ const orders = await all<Sale>(
           <img src={p.cover} alt={p.alt} />
           <div class="grow">
             <h3>{p.title}</h3>
+            {p.mode === "admin-preview" && <strong>Test purchase · No charge </strong>}
             <small>
               {new Date(p.created * 1000).toLocaleDateString("en-US")} ·{" "}
               {money(p.total)} USD

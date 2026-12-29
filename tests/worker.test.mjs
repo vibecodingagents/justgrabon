@@ -667,6 +667,54 @@ async function exerciseStore(mode) {
         200,
       );
       assert.match(await account(), /Access withdrawn/);
+      await db
+        .prepare(
+          "UPDATE products SET file='products/brand.zip' WHERE slug='planner'",
+        )
+        .run();
+      const preview = (cookie) =>
+        submit("/api/test-planner", { email: "other@example.test" }, cookie);
+      assert.equal((await preview("")).status, 403);
+      const buyerCookie = verified.headers.get("set-cookie").split(";")[0];
+      assert.equal((await preview(buyerCookie)).status, 403);
+      const count = emails.length;
+      const sample = {
+        mode: "test",
+        customer: { email: "other@example.test" },
+      };
+      assert.equal(await live(sample, "checkout.completed", "fixture"), 401);
+      assert.equal(emails.length, count);
+      assert.equal(await live(sample), 200);
+      assert.equal(await live(sample), 200);
+      assert.equal(emails.length, count + 1);
+      for (let i = 0; i < 2; i++)
+        assert.match(
+          (await preview(cookieAdmin)).headers.get("location"),
+          /alert=preview/,
+        );
+      assert.equal(emails.length, count + 1);
+      assert.equal(emails.at(-1).to, owner);
+      assert.match(emails.at(-1).subject, /^\[TEST\].*0\.00 USD/);
+      assert.match(await dashboard(), /Test · No charge/);
+      assert.doesNotMatch(await account(), /Test purchase/);
+      const library = await (
+        await get("/account", { headers: { cookie: cookieAdmin } })
+      ).text();
+      assert.match(library, /Test purchase/);
+      const ref = await db
+        .prepare(
+          "SELECT intent FROM sales WHERE mode='admin-preview' AND total=0",
+        )
+        .first("intent");
+      const fetchPreview = (cookie) =>
+        get("/api/download?ref=" + ref + "&item=planner", {
+          headers: { cookie },
+        });
+      assert.equal((await fetchPreview(buyerCookie)).status, 403);
+      assert.equal(
+        await (await fetchPreview(cookieAdmin)).text(),
+        "second item",
+      );
     }
   } finally {
     await mf.dispose();
