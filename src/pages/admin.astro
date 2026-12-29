@@ -16,6 +16,7 @@ if (!(await user(Astro.cookies, Astro.url)).admin)
 const m = mode(Astro.url);
 const alertStatus = Astro.url.searchParams.get("alert");
 const alertMessages: Record<string, string> = {
+  customer: "Planner test email sent to your admin address with a protected download link.",
   preview: "Test purchase ready in My library. No payment was taken. One test alert per account.",
   missing: "Check that the Planner is published with a private file.",
   sent: "Test email sent. Check your inbox and spam folder.",
@@ -93,6 +94,11 @@ const edit = Astro.url.searchParams.get("edit"),
           {products.some(p => p.slug === "planner" && p.published && !p.is_sample) && (
             <form action="/api/test-planner" method="post">
               <button class="btn small" type="submit">Test Planner purchase · $0</button>
+            </form>
+          )}
+          {sales.some(s => s.mode === "admin-preview" && !s.reason) && (
+            <form action="/api/test-planner?action=customer-email" method="post">
+              <button class="btn small" type="submit">Email me the Planner download</button>
             </form>
           )}
           <form action="/api/admin" method="post">

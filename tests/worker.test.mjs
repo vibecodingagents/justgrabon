@@ -706,6 +706,13 @@ async function exerciseStore(mode) {
           "SELECT intent FROM sales WHERE mode='admin-preview' AND total=0",
         )
         .first("intent");
+      const mailPreview = cookie => submit("/api/test-planner?action=customer-email",{to:"other@example.test"},cookie);
+      assert.equal((await mailPreview(buyerCookie)).status,403);
+      assert.equal((await mailPreview("")).status,403);
+      assert.match((await mailPreview(cookieAdmin)).headers.get("location"),/alert=customer/);
+      assert.equal(emails.length,count+2);
+      assert.equal(emails.at(-1).to,owner);
+      assert.ok(emails.at(-1).text.includes(origin+"/api/download?ref="+ref+"&item=planner"));
       const fetchPreview = (cookie) =>
         get("/api/download?ref=" + ref + "&item=planner", {
           headers: { cookie },
