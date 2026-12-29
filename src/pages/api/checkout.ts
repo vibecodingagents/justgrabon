@@ -4,6 +4,7 @@ import {
   db,
   query,
   mode,
+  hostedPlanner,
   allowed,
   user,
   cookieSettings,
@@ -30,6 +31,12 @@ export const POST: APIRoute = async ({ url, cookies, request, redirect }) => {
         items.map((p) => p.slug + ":" + p.price).join(","))
   )
     return redirect("/cart?notice=changed", 303);
+  const hosted = items.find((p) => hostedPlanner(p, url));
+  if (hosted) {
+    if (items.length !== 1) return redirect("/cart?notice=separate", 303);
+    if (hosted.price !== 1999) return fail();
+    return redirect("https://www.creem.io/payment/" + hosted.creem, 303);
+  }
   if (!items.length || items.some((p) => !p.creem || !p.file)) return fail();
   const m = mode(url),
     id = crypto.randomUUID(),

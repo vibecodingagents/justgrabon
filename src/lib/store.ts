@@ -7,6 +7,7 @@ export const cfg = env as unknown as {
   SITE_URL: string;
   PAYMENT_MODE: string;
   CREEM_CART_PRODUCT_ID: string;
+  CREEM_HOSTED_PLANNER_ID?: string;
   GA_ID: string;
   ADMIN_EMAIL: string;
   SUPPORT_EMAIL: string;
@@ -55,6 +56,21 @@ export const demo = (url: URL) =>
   !cfg.CREEM_API_KEY &&
   !cfg.CREEM_WEBHOOK_SECRET;
 export const mode = (u: URL) => (demo(u) ? "demo" : cfg.PAYMENT_MODE);
+// This product uses its own live Creem payment page and Creem file delivery.
+// Never infer a live redirect from test mode, a client field or a failed API call.
+export function hostedPlanner(p: Product, url: URL) {
+  const id = cfg.CREEM_HOSTED_PLANNER_ID;
+  return (
+    url.origin === cfg.SITE_URL &&
+    !demo(url) &&
+    !!id &&
+    /^prod_[a-zA-Z0-9_-]+$/.test(id) &&
+    p.slug === "planner" &&
+    p.creem === id &&
+    p.published === 1 &&
+    !p.is_sample
+  );
+}
 export const list = (admin = false) =>
   all<Product>(
     "SELECT * FROM products " +

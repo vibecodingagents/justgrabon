@@ -1,7 +1,14 @@
 ---
 import AddToCart from "../../components/AddToCart.astro";
 import Layout from "../../components/Layout.astro";
-import { query, demo, money, cfg, type Product } from "../../lib/store";
+import {
+  query,
+  demo,
+  money,
+  cfg,
+  hostedPlanner,
+  type Product,
+} from "../../lib/store";
 import { Heart, ShieldCheck, Download } from "@lucide/astro";
 const p = await query(
   "SELECT * FROM products WHERE slug=? AND published=1",
@@ -9,6 +16,7 @@ const p = await query(
 ).first<Product>();
 if (!p) return Astro.redirect("/404");
 const preview = demo(Astro.url);
+const hosted = hostedPlanner(p, Astro.url);
 const schema = {
   "@context": "https://schema.org",
   "@type": "Product",
@@ -95,7 +103,10 @@ const schema = {
               </p>
             )}
             <div class="row">
-              <Download size={17} /> Download after payment confirmation
+              <Download size={17} />
+              {hosted
+                ? "Creem emails your ZIP download link after payment."
+                : "Download after payment confirmation"}
             </div>
           </>
         )}

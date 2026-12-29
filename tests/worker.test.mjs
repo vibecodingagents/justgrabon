@@ -48,6 +48,7 @@ async function exerciseStore(mode) {
             SUPPORT_EMAIL: "support@justgrabon.com",
             CREEM_API_KEY: "fixture",
             CREEM_CART_PRODUCT_ID: "prod_cart",
+            CREEM_HOSTED_PLANNER_ID: "prod_livePlanner",
           },
           outboundService: async (req) => {
             const host = new URL(req.url).hostname;
@@ -188,6 +189,82 @@ async function exerciseStore(mode) {
       )
       .run();
     await bucket.put("products/book.pdf", "test content");
+    // A hosted product goes straight to its allowlisted Creem page. It
+    // never starts an API checkout, records an order or grants a download.
+    await db
+      .prepare(
+        "UPDATE products SET creem='prod_livePlanner',price=1999,file=NULL WHERE slug='planner'",
+      )
+      .run();
+    const hostedUrl = "https://www.creem.io/payment/prod_livePlanner";
+    const buyPlanner = () =>
+      submit("/api/checkout", { slug: "planner", product_id: "prod_other" });
+    const plannerCart = (snapshot, slugs = "planner") =>
+      submit(
+        "/api/checkout",
+        { source: "cart", snapshot },
+        "jgo_cart=" + slugs,
+      );
+    for (const result of [
+      await buyPlanner(),
+      await plannerCart("planner:1999"),
+    ]) {
+      assert.equal(result.status, 303);
+      assert.equal(result.headers.get("location"), hostedUrl);
+      assert.equal(result.headers.get("set-cookie"), null);
+    }
+    assert.match(
+      await (await get("/products/planner")).text(),
+      /Creem emails your ZIP/,
+    );
+    assert.match(
+      await (
+        await get("/cart", { headers: { cookie: "jgo_cart=planner" } })
+      ).text(),
+      /Creem emails the Planner/,
+    );
+    assert.equal(
+      (await plannerCart("planner:1900")).headers.get("location"),
+      "/cart?notice=changed",
+    );
+    assert.equal(
+      (
+        await plannerCart(
+          "planner:1999,creator-hub:1900",
+          "planner.creator-hub",
+        )
+      ).headers.get("location"),
+      "/cart?notice=separate",
+    );
+    const thanks = await (await get("/thanks?ref=ORDER_ID")).text();
+    assert.match(thanks, /Check your email for your Planner/);
+    assert.doesNotMatch(
+      thanks,
+      /Waiting for confirmation|api\/download|Your file is ready/,
+    );
+    for (const change of [
+      "price=2000",
+      "price=1999,published=0",
+      "published=1,is_sample=1",
+      "is_sample=0,creem='prod_wrong'",
+    ]) {
+      await db
+        .prepare("UPDATE products SET " + change + " WHERE slug='planner'")
+        .run();
+      assert.equal(
+        (await buyPlanner()).headers.get("location"),
+        "/thanks?unavailable=1",
+      );
+    }
+    assert.equal(checkoutBody, undefined);
+    assert.equal(
+      await db.prepare("SELECT count(*) n FROM intents").first("n"),
+      0,
+    );
+    assert.equal(
+      await db.prepare("SELECT count(*) n FROM orders").first("n"),
+      0,
+    );
     const auth = (data) =>
       get("/api/auth", {
         method: "POST",

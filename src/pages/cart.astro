@@ -8,11 +8,13 @@ import {
   LockKeyhole,
 } from "@lucide/astro";
 import { getCart, getItems, subtotal, setCart, limit } from "../lib/cart";
-import { demo, money } from "../lib/store";
+import { demo, money, hostedPlanner } from "../lib/store";
 const slugs = getCart(Astro.cookies);
 const items = await getItems(slugs);
 const total = subtotal(items);
 const preview = demo(Astro.url);
+const hosted = items.find((p) => hostedPlanner(p, Astro.url));
+const separate = hosted && items.length > 1;
 const notices: Record<string, string> = {
   limit:
     "Your cart holds up to " +
@@ -23,6 +25,7 @@ const notices: Record<string, string> = {
   checkout:
     "Checkout couldn’t start. Your items are still here. Please try again later.",
   unavailable: "This product is no longer available.",
+  separate: "The Planner requires a separate checkout.",
 };
 const removed = slugs.length !== items.length;
 if (removed)
@@ -114,21 +117,33 @@ const notice = Astro.url.searchParams.get("notice") || "";
               ? "Sample checkout only. No payment will be taken."
               : "Creem calculates applicable taxes at checkout."}
           </p>
-          <form action="/api/checkout" method="post" data-cart-checkout>
-            <input type="hidden" name="source" value="cart" />
-            <input
-              type="hidden"
-              name="snapshot"
-              value={items.map((p) => p.slug + ":" + p.price).join(",")}
-            />
-            <button class="btn purple wide" type="submit">
-              <LockKeyhole size={17} />
-              {preview ? "Try sample checkout" : "Checkout"}
-            </button>
-          </form>
+          {separate ? (
+            <p class="notice">
+              Buy the{" "}
+              <a class="back" href="/products/planner">
+                Planner separately
+              </a>
+              . Remove it from your cart to check out with the other items.
+            </p>
+          ) : (
+            <form action="/api/checkout" method="post" data-cart-checkout>
+              <input type="hidden" name="source" value="cart" />
+              <input
+                type="hidden"
+                name="snapshot"
+                value={items.map((p) => p.slug + ":" + p.price).join(",")}
+              />
+              <button class="btn purple wide" type="submit">
+                <LockKeyhole size={17} />
+                {preview ? "Try sample checkout" : "Checkout"}
+              </button>
+            </form>
+          )}
           <div class="cart-note">
             <Download size={17} />
-            Download each file after checkout
+            {hosted
+              ? "Creem emails the Planner ZIP link after payment."
+              : "Download each file after checkout"}
           </div>
           {!preview && (
             <div class="cart-note">

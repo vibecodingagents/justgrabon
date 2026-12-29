@@ -18,6 +18,9 @@ if (sale && !sale.reason) {
   if (remaining.length !== cart.length)
     setCart(Astro.cookies, Astro.url, remaining);
 }
+// Creem's static payment page returns a placeholder instead of a store intent.
+// This page is informational only. A return URL is never proof of payment.
+const hostedReturn = !!cfg.CREEM_HOSTED_PLANNER_ID && id === "ORDER_ID";
 const unavailable = Astro.url.searchParams.has("unavailable");
 ---
 
@@ -32,6 +35,18 @@ const unavailable = Astro.url.searchParams.has("unavailable");
             contact us
           </a>
           .
+        </p>
+      </>
+    ) : hostedReturn ? (
+      <>
+        <h2>Check your email for your Planner</h2>
+        <p>
+          Once payment is confirmed, Creem sends a receipt and ZIP download link
+          to your checkout email. Check your spam folder or{" "}
+          <a class="back" href={"mailto:" + cfg.SUPPORT_EMAIL}>
+            contact support
+          </a>{" "}
+          if it hasn’t arrived.
         </p>
       </>
     ) : sale?.reason ? (
@@ -78,9 +93,15 @@ const unavailable = Astro.url.searchParams.has("unavailable");
         </script>
       </>
     )}
-    <a class="back" href="/account">
-      My library
-    </a>
+    {hostedReturn ? (
+      <a class="back" href="/#shop">
+        Back to shop
+      </a>
+    ) : (
+      <a class="back" href="/account">
+        My library
+      </a>
+    )}
   </div>
 </Layout>
 <style>
