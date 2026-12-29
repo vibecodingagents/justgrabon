@@ -117,6 +117,11 @@ const notice = Astro.url.searchParams.get("notice") || "";
               ? "Sample checkout only. No payment will be taken."
               : "Creem calculates applicable taxes at checkout."}
           </p>
+          {hosted && (
+            <p>
+              <strong>All Planner sales are final.</strong> We don’t offer refunds for this digital download unless required by law or Creem’s terms.
+            </p>
+          )}
           {separate ? (
             <p class="notice">
               Buy the{" "}

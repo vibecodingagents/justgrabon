@@ -82,6 +82,11 @@ const schema = {
           </div>
         ) : (
           <>
+            {hosted && (
+              <p>
+                <strong>All Planner sales are final.</strong> We don’t offer refunds for this digital download unless required by law or Creem’s terms.
+              </p>
+            )}
             <AddToCart product={p} />
             <form
               action="/api/checkout"

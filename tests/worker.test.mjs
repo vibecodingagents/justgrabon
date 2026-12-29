@@ -218,13 +218,13 @@ async function exerciseStore(mode) {
     }
     assert.match(
       await (await get("/products/planner")).text(),
-      /Creem emails your ZIP/,
+      /All Planner sales are final[\s\S]*Creem emails your ZIP/,
     );
     assert.match(
       await (
         await get("/cart", { headers: { cookie: "jgo_cart=planner" } })
       ).text(),
-      /Creem emails the Planner/,
+      /All Planner sales are final[\s\S]*Creem emails the Planner/,
     );
     assert.equal(
       (await plannerCart("planner:1900")).headers.get("location"),
