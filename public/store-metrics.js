@@ -1,13 +1,15 @@
 (() => {
   const banner = document.querySelector("#consent");
   if (!banner) return;
-  const { ga, gtm, pixel, member } = banner.dataset;
+  const { ga, pixel, member } = banner.dataset;
+  // Remote Tag Manager containers are suspended pending a security review.
+  const gtm = "";
   const thanks = location.pathname === "/thanks";
   const checkout = thanks
     ? new URLSearchParams(location.search).get("checkout_id") || ""
     : "";
   if (thanks) history.replaceState(null, "", location.pathname);
-  const key = "jgo-consent-v2:" + [ga, gtm, pixel].join(":");
+  const key = "jgo-consent-v3:" + [ga, gtm, pixel].join(":");
   let started = false;
   const choice = () => {
     try {
@@ -47,10 +49,6 @@
     function tag() {
       layer.push(arguments);
     }
-    if (gtm) {
-      layer.push({ "gtm.start": Date.now(), event: "gtm.js" });
-      load("https://www.googletagmanager.com/gtm.js?id=" + gtm);
-    }
     if (ga) {
       window.gtag = tag;
       tag("js", new Date());
@@ -86,10 +84,6 @@
         ...extra,
       };
       if (ga) tag("event", event, { ...data, send_to: ga });
-      if (gtm) {
-        layer.push({ ecommerce: null });
-        layer.push({ event, ecommerce: data });
-      }
       const meta = {
         view_item: "ViewContent",
         add_to_cart: "AddToCart",

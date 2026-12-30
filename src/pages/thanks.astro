@@ -1,4 +1,5 @@
 ---
+const cspNonce = Astro.locals.cspNonce;
 import Layout from "../components/Layout.astro";
 import { getCart, setCart } from "../lib/cart";
 import { all, mode, demo, type Sale, cfg } from "../lib/store";
@@ -81,7 +82,7 @@ const unavailable = Astro.url.searchParams.has("unavailable");
           We’ll check again shortly. If you’ve already paid, you can also check
           your email for a link to your library.
         </p>
-        <script is:inline>
+        <script is:inline nonce={cspNonce}>
           const k = "retry-" + location.search,
             n = Number(sessionStorage.getItem(k) || 0);
           if (n < 10) {

@@ -1,4 +1,5 @@
 ---
+const cspNonce = Astro.locals.cspNonce;
 import Layout from "../components/Layout.astro";
 import { salesRecipient } from "../lib/sales-alerts";
 import {
@@ -168,7 +169,7 @@ const edit = Astro.url.searchParams.get("edit"),
       <summary style="cursor:pointer;font-size:1.25rem;font-weight:700">Marketing &amp; SEO</summary>
       {Astro.url.searchParams.get("marketing")==="saved" && <p role="status" class="notice">Marketing settings saved.</p>}
       <form action="/api/marketing" method="post">
-        <p>Leave an ID blank to disconnect it. Use each destination once, either here or inside Tag Manager.</p>
+        <p>Direct Google Analytics and Meta Pixel can be enabled after verification. Tag Manager is suspended for security review; its ID is saved but the container will not load.</p>
         <div class="cols">
           <label>Google Analytics 4 measurement ID<input name="ga" placeholder="G-XXXXXXXXXX" value={settings.ga} pattern="G-[A-Z0-9]{4,24}"/></label>
           <label>Meta Pixel ID<input name="pixel" inputmode="numeric" placeholder="123456789012345" value={settings.pixel} pattern="[0-9]{5,25}"/></label>
@@ -184,7 +185,7 @@ const edit = Astro.url.searchParams.get("edit"),
         </div>
       </form>
     </details>
-    <script is:inline>
+    <script is:inline nonce={cspNonce}>
       const expandMarketing=()=>{if(location.hash==="#marketing") document.getElementById("marketing").open=true};
       addEventListener("hashchange",expandMarketing);expandMarketing();
     </script>
@@ -306,7 +307,7 @@ const edit = Astro.url.searchParams.get("edit"),
         </label>
         <label>
           Private download · up to 25 MB {p?.file ? "· saved" : ""}
-          <input name="file" type="file" />
+          <input name="file" type="file" accept=".zip,.pdf,.jpg,.jpeg,.png,.webp,.txt,.csv,.md" />
         </label>
         <div class="row">
           <label>

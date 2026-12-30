@@ -5,6 +5,6 @@ export default defineConfig({
   output: "server",
   // Store sessions are verified in D1. No Astro session data needs a KV binding.
   session: { driver: sessionDrivers.null() },
-  adapter: cloudflare({ inspectorPort: false, imageService: "passthrough" }),
+  adapter: cloudflare({ inspectorPort: false, imageService: "passthrough", persistState: { path: ".wrangler/state" } }),
   devToolbar: { enabled: false },
 });

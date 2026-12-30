@@ -128,7 +128,17 @@ async function exerciseStore(mode) {
       )
       .all();
     assert.equal(previews.results.length, 6);
-    const catalog = await (await get("/")).text();
+    const storefront = await get("/");
+    const csp=storefront.headers.get("content-security-policy");
+    assert.match(csp,/script-src 'self' 'nonce-[a-f0-9]{32}'/);
+    assert.match(csp,/form-action 'self' https:\/\/creem.io/);
+    assert.equal(storefront.headers.get("strict-transport-security"),"max-age=31536000");
+    const nonce=csp.match(/nonce-([a-f0-9]{32})/)[1];
+    const catalog = await storefront.text();
+    assert.ok(catalog.includes('nonce="'+nonce+'"'));
+    const otherCsp=(await get("/login")).headers.get("content-security-policy");
+    assert.ok(!otherCsp.includes(nonce));
+    assert.doesNotMatch(otherCsp,/googletagmanager|facebook/);
     assert.equal(catalog.match(/class="sample-badge"/g)?.length, 6);
     assert.doesNotMatch(catalog, /action="\/api\/cart"/);
     assert.doesNotMatch(
@@ -292,12 +302,12 @@ async function exerciseStore(mode) {
       for (const val of [
         opts.ga,
         opts.pixel,
-        opts.gtm,
         "abc123test456",
         "google-site-verification",
         "store-metrics.js",
       ])
         assert.ok(home.includes(val), val);
+      assert.ok(!home.includes(opts.gtm), "GTM must not load during security review");
       assert.doesNotMatch(
         await (
           await get("/admin", { headers: { cookie: adminCookie } })
@@ -305,13 +315,14 @@ async function exerciseStore(mode) {
         /store-metrics.js/,
       );
       emails.length = 0;
-      const conversion = (id, consent = "yes") =>
+      const conversion = (id, consent = "yes", cookie = "") =>
         get("/api/conversion", {
           method: "POST",
           headers: {
             Origin: origin,
             "x-store-consent": consent,
             "x-checkout": id,
+            cookie,
           },
         });
       assert.equal((await conversion("ch_verified")).status, 204);
@@ -338,11 +349,12 @@ async function exerciseStore(mode) {
       };
       assert.equal((await conversion("ch_verified", "no")).status, 204);
       assert.equal((await conversion("ch_wrong")).status, 204);
-      const tracked = await (await conversion("ch_verified")).json();
+      assert.equal((await conversion("ch_verified")).status, 204);
+      const session = await login(buyer);
+      const tracked = await (await conversion("ch_verified", "yes", session.headers.cookie)).json();
       assert.equal(tracked.value, 14.99);
       assert.equal(tracked.items[0].item_id, "creator-hub");
       assert.equal((await conversion("ch_verified")).status, 204);
-      const session = await login(buyer);
       assert.match(
         await (await get("/account", session)).text(),
         /Creator Dashboard/,

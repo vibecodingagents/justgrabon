@@ -19,7 +19,7 @@ export async function marketing() {
       pixel: "",
       gtm: "",
       verification: "",
-      enabled: 1,
+      enabled: 0,
       updated: 0,
     }
   );

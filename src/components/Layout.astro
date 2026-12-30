@@ -1,4 +1,5 @@
 ---
+const cspNonce = Astro.locals.cspNonce;
 import "@fontsource-variable/dm-sans";
 import "@fontsource/instrument-serif/latin-italic.css";
 import "../style.css";
@@ -19,7 +20,7 @@ const { admin, email } = await user(Astro.cookies, Astro.url);
 import {marketing} from "../lib/marketing";
 const path=Astro.url.pathname;
 const tags=index || path==="/cart" || path==="/thanks" ? await marketing():null;
-const active=tags?.enabled && (tags.ga||tags.gtm||tags.pixel);
+const active=tags?.enabled && (tags.ga||tags.pixel);
 const canonical = cfg.SITE_URL + Astro.url.pathname;
 ---
 
@@ -47,6 +48,7 @@ const canonical = cfg.SITE_URL + Astro.url.pathname;
       <script
         type="application/ld+json"
         is:inline
+        nonce={cspNonce}
         set:html={JSON.stringify(schema).replace(/</g, "\\u003c")}
       />
     )}
@@ -137,8 +139,8 @@ const canonical = cfg.SITE_URL + Astro.url.pathname;
       {active && <button id="reset">Cookie settings</button>}
     </footer>
     {active && (
-      <aside id="consent" data-ga={tags?.ga} data-gtm={tags?.gtm} data-pixel={tags?.pixel} data-member={email?"yes":"no"} hidden>
-        Allow analytics and advertising cookies from Google, Meta and configured tags to measure visits, shopping activity and purchases?{" "}
+      <aside id="consent" data-ga={tags?.ga} data-gtm="" data-pixel={tags?.pixel} data-member={email?"yes":"no"} hidden>
+        Allow analytics and advertising cookies from Google and Meta to measure visits, shopping activity and purchases?{" "}
         <a href="/privacy">Privacy</a>
         <button class="pill" id="decline">
           Decline
@@ -148,7 +150,7 @@ const canonical = cfg.SITE_URL + Astro.url.pathname;
         </button>
       </aside>
     )}
-    <script is:inline>
+    <script is:inline nonce={cspNonce}>
       const findEl = (s) => document.querySelector(s);
       findEl(".menu").onclick = function () {
         this.setAttribute(

@@ -2,7 +2,7 @@
 set -euo pipefail
 npm run db:local
 ./node_modules/.bin/wrangler d1 execute DB --local --file=tests/sample.sql
-./node_modules/.bin/astro dev --host 127.0.0.1 --port 4321 &
+ASTRO_DEV_BACKGROUND=0 ./node_modules/.bin/astro dev --host 127.0.0.1 --port 4321 &
 server=$!
 trap 'kill "$server" 2>/dev/null || true' EXIT
 for i in {1..90}; do

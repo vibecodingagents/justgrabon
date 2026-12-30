@@ -7,3 +7,5 @@ dist/
 !.dev.vars.example
 *.log
 test-results/
+
+.cloudflare/

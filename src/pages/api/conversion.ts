@@ -7,23 +7,22 @@ export const POST: APIRoute = async ({ request, url, cookies }) => {
   if (mode(url) !== "live" || request.headers.get("x-store-consent") !== "yes")
     return empty();
   const settings = await marketing();
-  if (!settings.enabled || !(settings.ga || settings.pixel || settings.gtm))
+  if (!settings.enabled || !(settings.ga || settings.pixel))
     return empty();
   const { email } = await user(cookies, url);
   const checkout = request.headers.get("x-checkout") || "";
-  if (!email && !checkout) return empty();
-  // A checkout identifier can only match an already verified order. Never expose buyer data.
+  if (!email) return empty();
+  // The verified account must own the sale; a checkout identifier alone is not authorization.
   const sale = await query(
     `SELECT s.id,s.slug,s.title,s.total FROM sales s JOIN purchase_metrics m ON m.sale=s.id
  WHERE s.mode='live' AND s.reason IS NULL AND s.total>0 AND m.reported IS NULL
  AND s.created>=? AND s.created>unixepoch()-86400
- AND ((?<>'' AND m.checkout=?) OR (?='' AND s.email=?))
+ AND s.email=? AND (?='' OR m.checkout=?)
  ORDER BY s.created DESC LIMIT 1`,
     settings.updated,
-    checkout,
-    checkout,
-    checkout,
     email,
+    checkout,
+    checkout,
   ).first<{ id: string; slug: string; title: string; total: number }>();
   if (!sale) return empty();
   const claimed = await query(

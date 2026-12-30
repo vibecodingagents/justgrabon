@@ -1,4 +1,5 @@
 ---
+const cspNonce = Astro.locals.cspNonce;
 import Layout from "../components/Layout.astro";
 import {
   ShoppingCart,
@@ -115,7 +116,7 @@ const notice = Astro.url.searchParams.get("notice") || "";
           <p>
             {preview
               ? "Sample checkout only. No payment will be taken."
-              : "Creem calculates applicable taxes at checkout."}
+              : "You will be redirected to Creem for secure payment. Creem calculates applicable taxes at checkout."}
           </p>
           {items.some(p=>hostedPlanner(p,Astro.url)) && (
             <p>
@@ -173,7 +174,7 @@ const notice = Astro.url.searchParams.get("notice") || "";
       </div>
     )}
   </section>
-  <script is:inline>
+  <script is:inline nonce={cspNonce}>
     const purchaseForm = document.querySelector("[data-cart-checkout]");
     purchaseForm?.addEventListener("submit", () => {
       purchaseForm.querySelector("button").disabled = true;

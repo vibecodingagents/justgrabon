@@ -1,4 +1,5 @@
 import type { APIRoute } from "astro";
+import { coverType, productExtension, digest } from "../../lib/uploads";
 import { sendSalesAlert } from "../../lib/sales-alerts";
 import { allowed, cfg, demo, query, user, type Product } from "../../lib/store";
 export const POST: APIRoute = async ({ request, cookies, url, redirect }) => {
@@ -81,32 +82,36 @@ export const POST: APIRoute = async ({ request, cookies, url, redirect }) => {
     cover = prev?.cover || "";
   const upload = f.get("file"),
     pic = f.get("cover");
+  // Validate both files before writing either one to storage.
+  let coverUpload: { key: string; body: ArrayBuffer; mime: string } | undefined;
+  let productUpload: { key: string; body: ArrayBuffer } | undefined;
   if (pic instanceof File && pic.size) {
-    const ext = (
-      {
-        "image/jpeg": "jpg",
-        "image/webp": "webp",
-        "image/png": "png",
-      } as Record<string, string>
-    )[pic.type];
-    if (!ext || pic.size > 2000000)
-      return error("Use JPG, WebP or PNG up to 2 MB.");
+    if (pic.size > 2000000) return error("Use JPG, WebP or PNG up to 2 MB.");
+    const body = await pic.arrayBuffer();
+    const ext = coverType(new Uint8Array(body), pic.type);
+    if (!ext) return error("The cover does not match a supported image format.");
     const key = "covers/" + crypto.randomUUID() + "." + ext;
-    await cfg.FILES.put(key, await pic.arrayBuffer(), {
-      httpMetadata: { contentType: pic.type },
-    });
+    coverUpload = { key, body, mime: pic.type };
     cover = "/" + key;
   }
   if (upload instanceof File && upload.size) {
     if (upload.size > 25000000) return error("File exceeds 25 MB.");
-    file =
-      "products/" +
-      crypto.randomUUID() +
-      (upload.name.match(/\.[a-zA-Z\d]{1,12}$/)?.[0] || ".bin");
-    await cfg.FILES.put(file, await upload.arrayBuffer());
+    const body = await upload.arrayBuffer();
+    const ext = productExtension(upload.name, new Uint8Array(body));
+    if (!ext) return error("Unsupported or unsafe file. Use a validated ZIP, PDF, PNG, JPG, WebP, TXT, CSV or MD.");
+    file = "products/" + crypto.randomUUID() + "." + ext;
+    productUpload = { key: file, body };
   }
   if ((requireDelivery && (!cover || !file)) || (published && !cover))
     return error("Add a file and cover before publishing.");
+  if (coverUpload) await cfg.FILES.put(coverUpload.key, coverUpload.body, {
+    httpMetadata: { contentType: coverUpload.mime },
+    customMetadata: { sha256: await digest(coverUpload.body) },
+  });
+  if (productUpload) await cfg.FILES.put(productUpload.key, productUpload.body, {
+    httpMetadata: { contentType: "application/octet-stream" },
+    customMetadata: { sha256: await digest(productUpload.body) },
+  });
   await query(
     `INSERT INTO products(slug,title,category,format,description,contents,alt,price,cover,creem,file,published,is_sample) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)
  ON CONFLICT(slug) DO UPDATE SET title=excluded.title,category=excluded.category,format=excluded.format,description=excluded.description,contents=excluded.contents,alt=excluded.alt,price=excluded.price,cover=excluded.cover,creem=excluded.creem,file=excluded.file,published=excluded.published,is_sample=excluded.is_sample`,

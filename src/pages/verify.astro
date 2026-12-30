@@ -1,4 +1,5 @@
 ---
+const cspNonce = Astro.locals.cspNonce;
 const signup = Astro.url.searchParams.has("signup");
 import Layout from "../components/Layout.astro";
 ---
@@ -18,7 +19,7 @@ import Layout from "../components/Layout.astro";
       </button>
     </form>
   </div>
-  <script is:inline>
+  <script is:inline nonce={cspNonce}>
     document.getElementById("token").value = location.hash.slice(1);
     history.replaceState(null, "", "/verify");
   </script>

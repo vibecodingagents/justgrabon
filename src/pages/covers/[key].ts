@@ -9,7 +9,7 @@ export const GET: APIRoute = async ({ params }) => {
   return new Response(file.body, {
     headers: {
       "Content-Type":
-        file.httpMetadata?.contentType || "application/octet-stream",
+        key.endsWith(".png") ? "image/png" : key.endsWith(".jpg") ? "image/jpeg" : "image/webp",
       "Cache-Control": "public,max-age=31536000,immutable",
     },
   });

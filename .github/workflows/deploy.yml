@@ -30,6 +30,7 @@ jobs:
           node-version: "24"
           cache: npm
       - run: npm ci
+      - run: npm audit --omit=dev --audit-level=high
       - run: npm run check
       - name: Test storefront, accounts, cart and admin using local data
         run: |

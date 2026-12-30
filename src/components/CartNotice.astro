@@ -1,4 +1,5 @@
 ---
+const cspNonce = Astro.locals.cspNonce;
 import { CircleCheck, X } from "@lucide/astro";
 ---
 
@@ -10,7 +11,7 @@ import { CircleCheck, X } from "@lucide/astro";
     <X size={18} />
   </button>
 </div>
-<script is:inline>
+<script is:inline nonce={cspNonce}>
   (() => {
     const toast = document.getElementById("cart-toast"),
       badge = document.getElementById("cart-count");
